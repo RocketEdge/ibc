@@ -85,6 +85,7 @@ public final class SwingUtilsMessageTextsTest {
         aLongWordMarkerAcrossTheCapGoesWhole();
         aWordOfExactlyTheCapIsKept();
         aWordCutAtTheReadLimitIsLeftOut();
+        aNameWithInnerSpaceSplitByTheReadLimitLeavesItsFirstWord();
         aLongDocumentIsReadOnlyUpToTheLimit();
         aComponentThatCannotBeReadIsLeftOut();
         if (failures > 0) {
@@ -465,6 +466,19 @@ public final class SwingUtilsMessageTextsTest {
         panel.add(readOnlyArea(" ".repeat(SwingUtils.MESSAGE_TEXT_READ_LIMIT - 2) + USER));
         check("a word cut at the per-component read limit is left out", "",
                 SwingUtils.getMessageTexts(panel));
+    }
+
+    private static void aNameWithInnerSpaceSplitByTheReadLimitLeavesItsFirstWord() {
+        // Pins the documented limitation L08: the read limit cuts each component before the
+        // masking, so a configured name with inner white space that the cut splits between its
+        // words is never seen whole, and its first word is logged. A name that follows IBKR's
+        // username rules holds no white space.
+        JPanel panel = new JPanel();
+        // The read stops after "john " (the limit plus one character), so "smith" is never read.
+        String text = "\n".repeat(SwingUtils.MESSAGE_TEXT_READ_LIMIT - 4) + "john smith end";
+        panel.add(readOnlyArea(text));
+        check("a two-word name split by the read limit leaves its first word (L08)", "john",
+                SwingUtils.getMessageTexts(panel, "john smith"));
     }
 
     /** A document that remembers the longest text a reader asked it for. */
