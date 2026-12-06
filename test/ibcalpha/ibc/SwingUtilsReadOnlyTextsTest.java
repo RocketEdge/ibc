@@ -63,6 +63,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         overlappingNamesLeaveNoTailInEitherOrder();
         theLongerOfTwoNamesThatStartAlikeWinsWhole();
         theMaskIsNeverMaskedAgain();
+        aNameIsFoldedLikeTheText();
         aNamesFullUpperCaseFormIsMasked();
         aNamesFullLowerCaseFormIsMasked();
         nonAsciiLettersAreMatchedInAnyCase();
@@ -265,6 +266,20 @@ public final class SwingUtilsReadOnlyTextsTest {
         check("the mask is never masked again (username, user)",
                 "[USERNAME], [USERNAME] and [USERNAME]",
                 maskedText("user, username and Username", "username", "user"));
+    }
+
+    private static void aNameIsFoldedLikeTheText() {
+        // The text's white space and control characters are folded to one space before masking,
+        // so a name must be folded the same way or it never matches: a trailing no-break space
+        // (U+00A0) survives String.trim(), and an inner tab or double space never meets the text.
+        String nbsp = String.valueOf((char) 0xA0);
+        check("a name with a trailing no-break space still masks the name",
+                "[USERNAME] end", maskedText("synth9 end", "synth9" + nbsp));
+        check("a name with an inner tab or double space masks the folded text",
+                "[USERNAME] and [USERNAME] end",
+                maskedText("john smith and jane\tdoe end", "john\tsmith", "jane  doe"));
+        check("a name of Unicode white space only masks nothing", "stay apart.",
+                maskedText("stay apart.", nbsp + (char) 0x2028));
     }
 
     private static void aNamesFullUpperCaseFormIsMasked() {

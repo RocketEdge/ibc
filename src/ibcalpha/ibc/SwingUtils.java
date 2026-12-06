@@ -344,7 +344,8 @@ class SwingUtils {
      *
      * @param container the window or panel to read; never null (ComponentIterator ends IBC on a
      *     null container)
-     * @param userNames the user names to mask; null, null elements and blank names are ignored
+     * @param userNames the user names to mask, folded like the text; null, null elements and
+     *     names of white space or control characters only are ignored
      * @return the joined texts, or an empty string when there are none
      */
     static String getReadOnlyTexts(Container container, String... userNames) {
@@ -454,7 +455,10 @@ class SwingUtils {
      * Returns the pattern that finds the given user names as whole words, or null when there is
      * no name to mask.
      *
-     * <p>Contract: ignores null, null elements and blank names, and trims the rest. The pattern is
+     * <p>Contract: folds each name exactly like the text (every run of white space or control
+     * characters, {@link #SPACE_OR_CONTROL_RUN}, becomes one space, then trims it), so a name
+     * with a no-break space at its end or a tab inside still matches the folded text; ignores
+     * null, null elements and names that fold to nothing. The pattern is
      * one alternation, so a match is replaced once and the replacement is never searched again (a
      * name such as {@code username} never turns {@code [USERNAME]} into {@code [[USERNAME]]}).
      * Its alternatives are each name, its {@code toUpperCase(Locale.ROOT)} and its
@@ -479,8 +483,10 @@ class SwingUtils {
         if (userNames == null) return null;
         Set<String> forms = new LinkedHashSet<>();
         for (String userName : userNames) {
-            if (userName == null || userName.trim().isEmpty()) continue;
-            String name = userName.trim();
+            if (userName == null) continue;
+            // Folded and trimmed like the text it is matched against, or it never meets it.
+            String name = SPACE_OR_CONTROL_RUN.matcher(userName).replaceAll(" ").trim();
+            if (name.isEmpty()) continue;
             forms.add(name);
             forms.add(name.toUpperCase(Locale.ROOT));
             forms.add(name.toLowerCase(Locale.ROOT));
