@@ -20,6 +20,9 @@
 - [x] Follow-up on `7bf51ac`: `maskUserNames` skips an empty match (fail safe: it looped until
       out of memory), blank names pinned by `userNamePattern`'s contract, the probe's two
       accepted gaps recorded (L06, L07); 55 checks in three classes
+- [x] Review of `25f8be3` (no defect): `getReadOnlyTexts` renamed `getMessageTexts` (it reads
+      editable editor panes too), L08 recorded and pinned (a name with inner white space split
+      by the read limit), L06 widened to look-alike forms; 56 checks in three classes
 - [ ] Independent review; green `build.yml`; merge
 - [ ] Paper-gateway verification: the BrokerSRE paper soak logs in with this branch's `IBC.jar`.
       `handleWindow`'s own wiring needs a real window, so no headless test covers it (mutants W1,

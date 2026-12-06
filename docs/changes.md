@@ -29,17 +29,18 @@ Next step.
   and its constants `READ_ONLY_TEXTS_MAX_LENGTH` and `READ_ONLY_TEXT_READ_LIMIT`; they are now
   `getMessageTexts`, `SwingUtilsMessageTextsTest`, `MESSAGE_TEXTS_MAX_LENGTH` and
   `MESSAGE_TEXT_READ_LIMIT`, because the helper also reads editable editor panes.
-- **Result:** 55 checks in three test classes pass (46 helper, 7 handler line, 2 runner). 51
-  of 53 mutants each fail a check (each exclusion, fields editable or not, the read limit, each
+- **Result:** 56 checks in three test classes pass (47 helper, 7 handler line, 2 runner). 52
+  of 54 mutants each fail a check (each exclusion, fields editable or not, the read limit, each
   cut, the separator rules, the empty-text skip, the folding and its agreement with the word
   scan, the masking: names folded like the text, blank names left out, whole words, each
   boundary judged by code point and its character class, longest first, both case forms,
   Unicode case, one pass, the empty-match skip, its step and its end; the long word, its bound
   and its marker; both catches, the failure line, both configured names, both runner
-  refusals). The two that survive (W1: `handleWindow` passes no names; W3: it logs
-  no line) change `handleWindow`, which needs a real window that a headless test cannot
-  create. The review's seeded fuzz oracle finds no mismatch in 20,000 inputs (14 on
-  `efbe955`). Unverified on a real dialog until the next weekly expiry.
+  refusals; a name split by the read limit, pinned as L08 documents it). The two that survive
+  (W1: `handleWindow` passes no names; W3: it logs no line) change `handleWindow`, which needs
+  a real window that a headless test cannot create. The review's seeded fuzz oracle finds no
+  mismatch in 20,000 inputs (14 on `efbe955`). Unverified on a real dialog until the next
+  weekly expiry.
 - **What did NOT work / root cause:** on 2026-12-06 a BrokerSRE paper gateway (IB Gateway
   10.50.1j) lost its session to IBKR's weekly token expiry and showed "Connection to server
   failed: The security tokens associated with your login credentials have expired ..."; IBC
@@ -79,7 +80,12 @@ Next step.
   blank-name mutants survived): a check now asserts `userNamePattern`'s own contract (no
   pattern for names that fold to nothing). The probe's two remaining findings are accepted
   and recorded: no Unicode normalisation of names (L06) and a component's own trailing ` |`
-  dropped by the cut (L07).
+  dropped by the cut (L07). The review of `25f8be3` found no defect; it found that the read
+  limit cuts a component before the masking, so a name with inner white space split by that
+  cut logs its first word (recorded as L08, with a check that pins it; a name that follows
+  IBKR's rules has no white space), and that L06 left out look-alike forms (fullwidth,
+  mathematical alphanumerics, invisible characters inside a name), which NFC does not fix
+  either.
 - **Next step:** paper-gateway verification (the BrokerSRE paper soak logs in with the patched
   IBC), then tag `3.24.2-rocketedge.2`; the first real expiry afterwards confirms the line.
   `handleWindow`'s own wiring (the names it passes, the line it logs) has no headless test: the
