@@ -25,3 +25,12 @@ flowchart LR
 
 The build needs the IB Gateway jars on the classpath (`IBC_BIN`); CI downloads the current
 stable installer from IBKR for that purpose only. No IBKR binary is redistributed from here.
+
+## Patches on `brokersre`
+
+| # | Release | Classes | What it changes | Evidence |
+|---|---|---|---|---|
+| 1 | `3.24.2-rocketedge.2` | `GatewayDialogHandler`, `SwingUtils` | Logs a `Gateway` dialog's read-only text-pane text as `Gateway dialog text: <text>` (one line, at most 1,000 characters, never a text or password field). IBC's decision is unchanged | `docs/changes.md` (2026-12-06); test `test/ibcalpha/ibc/SwingUtilsReadOnlyTextsTest.java` |
+
+Tests live in `test/` (plain Java, run headless by `build.yml` and `release.yml`); they are not
+part of the jar or the zips.

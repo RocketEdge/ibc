@@ -50,6 +50,13 @@ jobs:
       - name: Build with the release version baked into IbcVersionInfo
         if: steps.exists.outputs.skip == 'false'
         run: ant -noinput -buildfile build.xml -Dver="$GITHUB_REF_NAME" clean dist
+      - name: Unit tests (headless, plain Java; test/ is not shipped)
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          mkdir -p target/test-classes
+          javac --release 17 -encoding UTF-8 -cp "target/classes:$IBC_BIN/*" -d target/test-classes $(find test -name '*.java')
+          java -Djava.awt.headless=true -cp "target/classes:target/test-classes:$IBC_BIN/*" ibcalpha.ibc.SwingUtilsReadOnlyTextsTest
       - name: Checksums
         if: steps.exists.outputs.skip == 'false'
         run: |

@@ -45,6 +45,12 @@ jobs:
           ant -noinput -buildfile build.xml -Dver="$ver" clean dist
           ls -la dist
           for z in dist/*.zip; do unzip -l "$z" | tail -1; done
+      - name: Unit tests (headless, plain Java; test/ is not shipped)
+        run: |
+          set -euo pipefail
+          mkdir -p target/test-classes
+          javac --release 17 -encoding UTF-8 -cp "target/classes:$IBC_BIN/*" -d target/test-classes $(find test -name '*.java')
+          java -Djava.awt.headless=true -cp "target/classes:target/test-classes:$IBC_BIN/*" ibcalpha.ibc.SwingUtilsReadOnlyTextsTest
       - name: Distribution sanity checks
         run: |
           set -euo pipefail

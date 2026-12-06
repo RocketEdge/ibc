@@ -16,6 +16,9 @@
 // You should have received a copy of the GNU General Public License
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
+// Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getReadOnlyTexts and
+// READ_ONLY_TEXTS_MAX_LENGTH, used by GatewayDialogHandler.
+
 package ibcalpha.ibc;
 
 import java.awt.Component;
@@ -46,6 +49,8 @@ import javax.swing.JToggleButton;
 import javax.swing.JTree;
 import javax.swing.ListModel;
 import javax.swing.MenuElement;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Document;
 import javax.swing.text.JTextComponent;
 import javax.swing.tree.TreeModel;
 
@@ -257,6 +262,59 @@ class SwingUtils {
             }
         }
         return s;
+    }
+
+    /** The longest text {@link #getReadOnlyTexts} returns, in characters. */
+    static final int READ_ONLY_TEXTS_MAX_LENGTH = 1000;
+
+    /**
+     * Returns the text a dialog shows in its read-only text components, as one line.
+     *
+     * <p>RocketEdge addition (2026-12-06): IB Gateway 10.50 shows some messages of its
+     * "Gateway" dialogs (for example "Connection to server failed: The security tokens ... have
+     * expired") in a read-only text pane with an HTML editor kit, not in a label, so
+     * {@link #getLabelTexts} cannot see them. GatewayDialogHandler logs this text beside the
+     * labels.
+     *
+     * <p>Contract: walks the container's components in the order of
+     * {@link ComponentIterator}; takes every {@link JTextComponent} that is not editable and is
+     * not a {@link JTextField} (so never a {@link JPasswordField} or a formatted field: those
+     * hold what a person types); reads its document's text (plain text: an HTML document's
+     * markup is not part of it); collapses each run of white space to one space and trims it;
+     * leaves out empty texts; joins the rest with {@code " | "}; returns at most
+     * {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, so a long document cannot flood the log.
+     * A component whose document cannot be read is left out. Never returns null.
+     *
+     * <p>Call it on the event dispatch thread, like every other reader of Swing components in
+     * IBC (window handlers run there).
+     *
+     * @param container the window or panel to read
+     * @return the joined texts, or an empty string when there are none
+     */
+    static String getReadOnlyTexts(Container container) {
+        ComponentIterator iter = new ComponentIterator(container);
+        StringBuilder s = new StringBuilder();
+        while (iter.hasNext()) {
+            Component component = iter.next();
+            if (!(component instanceof JTextComponent) || component instanceof JTextField) continue;
+            JTextComponent textComponent = (JTextComponent) component;
+            if (textComponent.isEditable()) continue;
+            String content;
+            try {
+                Document document = textComponent.getDocument();
+                content = document.getText(0, document.getLength());
+            } catch (BadLocationException | RuntimeException e) {
+                continue;
+            }
+            content = content.replaceAll("\\s+", " ").trim();
+            if (content.isEmpty()) continue;
+            if (s.length() != 0) s.append(" | ");
+            s.append(content);
+            if (s.length() >= READ_ONLY_TEXTS_MAX_LENGTH) break;
+        }
+        return s.length() > READ_ONLY_TEXTS_MAX_LENGTH
+                ? s.substring(0, READ_ONLY_TEXTS_MAX_LENGTH)
+                : s.toString();
     }
 
     static String getTexts(Container container) {

@@ -5,6 +5,30 @@ Next step.
 
 ## Change History
 
+### 2026-12-06 — Patch 1: a Gateway dialog's text-pane message is logged (3.24.2-rocketedge.2)
+
+- **What changed:** `GatewayDialogHandler` also logs the text of the dialog's read-only text
+  components as one line, `Gateway dialog text: <text>`, from the new
+  `SwingUtils.getReadOnlyTexts` (document text, white space collapsed, never a text or password
+  field, at most 1,000 characters). The cold-restart decision is unchanged (labels only). A
+  plain-Java headless test (`test/`, not shipped) runs in `build.yml` and `release.yml`.
+- **Result:** the test's 8 checks pass; removing either exclusion (text fields, editable
+  components) makes a check fail. Unverified on a real dialog until the next weekly expiry.
+- **What did NOT work / root cause:** on 2026-12-06 a BrokerSRE paper gateway (IB Gateway
+  10.50.1j) lost its session to IBKR's weekly token expiry and showed "Connection to server
+  failed: The security tokens associated with your login credentials have expired ..."; IBC
+  logged only `IBKR GATEWAY` and an empty line, because Gateway 10.50 puts the message in a
+  read-only `JTextPane` (HTML) and `getLabelTexts` reads labels only. The gateway stayed logged
+  out behind the dialog for 19 minutes until an operator restarted it. Upstream reports the
+  same: IbcAlpha/IBC#360, #361. IBC's own remedy was not enabled: `ibcstart.sh` relaunches after
+  a cold restart without a bound, and the "Connection to server failed" prefix also carries
+  reasons a login cannot fix; the BrokerSRE image ends the Gateway itself, within its restart
+  budget (its ADR 0020).
+- **Next step:** paper-gateway verification (the BrokerSRE paper soak logs in with the patched
+  IBC), then tag `3.24.2-rocketedge.2`; the first real expiry afterwards confirms the line.
+  Issues are disabled on this repository, so the pull request carries the evidence FORK.md
+  asks of an issue.
+
 ### 2026-11-01 — Fork bootstrapped; 3.24.2 re-released byte-identical
 
 - **What changed:** Forked the archived `IbcAlpha/IBC` into `RocketEdge/ibc`; added branch
