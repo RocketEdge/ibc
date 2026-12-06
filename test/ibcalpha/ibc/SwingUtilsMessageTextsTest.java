@@ -1,6 +1,6 @@
 // This file is part of the RocketEdge maintenance fork of IBC (GPL-3.0-or-later).
 // Added by RocketEdge on 2026-12-06 (GPL section 5(a) notice): tests for
-// SwingUtils.getReadOnlyTexts, which GatewayDialogHandler uses to log the text of a
+// SwingUtils.getMessageTexts, which GatewayDialogHandler uses to log the text of a
 // Gateway dialog whose message is in a text pane, not a label (docs/changes.md, 2026-12-06).
 
 package ibcalpha.ibc;
@@ -18,7 +18,7 @@ import javax.swing.text.PlainDocument;
 import javax.swing.text.html.HTMLEditorKit;
 
 /**
- * Headless checks of {@link SwingUtils#getReadOnlyTexts} and its masking helpers
+ * Headless checks of {@link SwingUtils#getMessageTexts} and its masking helpers
  * ({@link SwingUtils#maskUserNames} on its own too). Run as a plain program (no test
  * framework, so the fork's build gains no dependency): it prints one line per check and exits
  * with status 1 when any check fails. Only lightweight Swing components are created, inside a
@@ -37,13 +37,13 @@ import javax.swing.text.html.HTMLEditorKit;
  * masking and past the downstream redaction, which recognises whole identifiers only), and must
  * never let one overlong word empty the line.
  */
-public final class SwingUtilsReadOnlyTextsTest {
+public final class SwingUtilsMessageTextsTest {
 
     private static final String USER = "synthuser2026";
 
     private static int failures = 0;
 
-    private SwingUtilsReadOnlyTextsTest() {
+    private SwingUtilsMessageTextsTest() {
     }
 
     /**
@@ -132,7 +132,7 @@ public final class SwingUtilsReadOnlyTextsTest {
                 + " credentials have expired (routinely) in accordance with our security"
                 + " protocols. Please manually enter your username and password to access IBKR"
                 + " Gateway. Auto Restart Information",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     private static void editableTextAreasAreLeftOutButEditorPanesAreRead() {
@@ -142,7 +142,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         editablePane.setText("a message pane left editable");
         panel.add(editablePane);
         check("an editable text area is left out; an editor pane is read even when editable",
-                "a message pane left editable", SwingUtils.getReadOnlyTexts(panel));
+                "a message pane left editable", SwingUtils.getMessageTexts(panel));
     }
 
     private static void textPasswordAndFormattedFieldsAreLeftOut() {
@@ -157,7 +157,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         formatted.setEditable(false);
         panel.add(formatted);
         check("text, password and formatted fields are left out, even read-only", "",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     private static void fieldsAreNeverReadEditableOrNotWhateverTheyHold() {
@@ -176,14 +176,14 @@ public final class SwingUtilsReadOnlyTextsTest {
             panel.add(formatted);
         }
         check("text, password and formatted fields are never read, editable or not, whatever they hold",
-                "", SwingUtils.getReadOnlyTexts(panel));
+                "", SwingUtils.getMessageTexts(panel));
     }
 
     private static void labelsAreLeftOut() {
         JPanel panel = new JPanel();
         panel.add(new JLabel("IBKR GATEWAY"));
         check("labels are left out (IBC already logs them)", "",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     private static void severalComponentsAreJoinedInOrder() {
@@ -193,7 +193,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         inner.add(readOnlyHtmlPane("<html><body><p>second</p></body></html>"));
         panel.add(inner);
         check("several components are joined in order", "first line | second",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     private static void emptyTextsAreLeftOut() {
@@ -203,12 +203,12 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(readOnlyArea(" \n\t "));
         panel.add(readOnlyArea("more"));
         panel.add(readOnlyArea(""));
-        check("empty texts are left out", "text | more", SwingUtils.getReadOnlyTexts(panel));
+        check("empty texts are left out", "text | more", SwingUtils.getMessageTexts(panel));
     }
 
     private static void nothingToReadGivesAnEmptyString() {
         check("a container without text components gives an empty string", "",
-                SwingUtils.getReadOnlyTexts(new JPanel()));
+                SwingUtils.getMessageTexts(new JPanel()));
     }
 
     private static void controlCharactersAndLineSeparatorsBecomeOneSpace() {
@@ -217,7 +217,7 @@ public final class SwingUtilsReadOnlyTextsTest {
                 + "d" + (char) 0x00 + "e" + (char) 0x0B + "f\r\n\tg" + (char) 0x1B + (char) 0x7F
                 + "h"));
         check("control characters and Unicode line separators become one space",
-                "a b c d e f g h", SwingUtils.getReadOnlyTexts(panel));
+                "a b c d e f g h", SwingUtils.getMessageTexts(panel));
     }
 
     private static void userNamesAreMaskedWhateverTheirCase() {
@@ -228,7 +228,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(readOnlyArea("FIX user fixsynth9"));
         check("user names are masked whatever their case",
                 "Welcome [USERNAME], user [USERNAME] ([USERNAME]). | FIX user [USERNAME]",
-                SwingUtils.getReadOnlyTexts(panel, USER, "fixsynth9"));
+                SwingUtils.getMessageTexts(panel, USER, "fixsynth9"));
     }
 
     private static void blankUserNamesMaskNothingAndNamesAreLiteral() {
@@ -237,14 +237,14 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(readOnlyArea("axb and a.b stay apart."));
         check("blank or missing user names mask nothing; a name is matched literally",
                 "axb and [USERNAME] stay apart.",
-                SwingUtils.getReadOnlyTexts(panel, null, "", "  ", "a.b"));
+                SwingUtils.getMessageTexts(panel, null, "", "  ", "a.b"));
     }
 
-    /** Returns what {@link SwingUtils#getReadOnlyTexts} gives for one read-only text area. */
+    /** Returns what {@link SwingUtils#getMessageTexts} gives for one read-only text area. */
     private static String maskedText(String text, String... userNames) {
         JPanel panel = new JPanel();
         panel.add(readOnlyArea(text));
-        return SwingUtils.getReadOnlyTexts(panel, userNames);
+        return SwingUtils.getMessageTexts(panel, userNames);
     }
 
     /** The phrase the BrokerSRE classifier matches after IBKR's weekly token expiry. */
@@ -389,7 +389,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         JPanel panel = new JPanel();
         panel.add(readOnlyArea("y ".repeat(497) + "DUX000000tail and more"));
         check("the result is cut at a word boundary within 1000 characters",
-                "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
+                "y ".repeat(497).trim(), SwingUtils.getMessageTexts(panel));
     }
 
     private static void aCutAfterASeparatorDropsTheSeparator() {
@@ -398,7 +398,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(readOnlyArea("y ".repeat(497).trim()));
         panel.add(readOnlyArea("DUX000000tail"));
         check("a cut right after a separator drops the separator too",
-                "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
+                "y ".repeat(497).trim(), SwingUtils.getMessageTexts(panel));
     }
 
     private static void anUncutLineKeepsATrailingSeparatorOfItsOwn() {
@@ -406,7 +406,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         JPanel panel = new JPanel();
         panel.add(readOnlyArea("a |"));
         check("an uncut line keeps a trailing \" |\" of its own text", "a |",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     private static void theFoldingAndTheWordBoundariesAgreeOnEveryBmpCharacter() {
@@ -430,17 +430,17 @@ public final class SwingUtilsReadOnlyTextsTest {
         JPanel panel = new JPanel();
         panel.add(readOnlyArea("before " + "x".repeat(1500) + " after"));
         check("a word longer than 1000 characters is shown as [long-word]",
-                "before [long-word] after", SwingUtils.getReadOnlyTexts(panel));
+                "before [long-word] after", SwingUtils.getMessageTexts(panel));
     }
 
     private static void aLongWordDoesNotHideLaterComponents() {
         // Before, the loop stopped at the cap and the final cut emptied the line, so the message
         // pane after such a word was never read and nothing was logged.
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea("x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH + 1)));
+        panel.add(readOnlyArea("x".repeat(SwingUtils.MESSAGE_TEXTS_MAX_LENGTH + 1)));
         panel.add(readOnlyArea("w"));
         check("a word of 1001 characters does not hide the next component", "[long-word] | w",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     private static void aLongWordMarkerAcrossTheCapGoesWhole() {
@@ -448,23 +448,23 @@ public final class SwingUtilsReadOnlyTextsTest {
         // character 1000, so the cut must drop it whole. A marker with a space in it was two words
         // to the cut, which left "[long" at the end of the line.
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea("y ".repeat(497) + "x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH + 1)));
+        panel.add(readOnlyArea("y ".repeat(497) + "x".repeat(SwingUtils.MESSAGE_TEXTS_MAX_LENGTH + 1)));
         check("a long-word marker that crosses character 1000 is dropped whole",
-                "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
+                "y ".repeat(497).trim(), SwingUtils.getMessageTexts(panel));
     }
 
     private static void aWordOfExactlyTheCapIsKept() {
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea("x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH)));
+        panel.add(readOnlyArea("x".repeat(SwingUtils.MESSAGE_TEXTS_MAX_LENGTH)));
         check("a word of exactly 1000 characters is kept",
-                "x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH), SwingUtils.getReadOnlyTexts(panel));
+                "x".repeat(SwingUtils.MESSAGE_TEXTS_MAX_LENGTH), SwingUtils.getMessageTexts(panel));
     }
 
     private static void aWordCutAtTheReadLimitIsLeftOut() {
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea(" ".repeat(SwingUtils.READ_ONLY_TEXT_READ_LIMIT - 2) + USER));
+        panel.add(readOnlyArea(" ".repeat(SwingUtils.MESSAGE_TEXT_READ_LIMIT - 2) + USER));
         check("a word cut at the per-component read limit is left out", "",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 
     /** A document that remembers the longest text a reader asked it for. */
@@ -482,14 +482,14 @@ public final class SwingUtilsReadOnlyTextsTest {
         // The read runs on the event dispatch thread: a huge document must not be read whole.
         ReadRecordingDocument document = new ReadRecordingDocument();
         JTextArea area = new JTextArea(document);
-        area.setText("word ".repeat(SwingUtils.READ_ONLY_TEXT_READ_LIMIT));
+        area.setText("word ".repeat(SwingUtils.MESSAGE_TEXT_READ_LIMIT));
         area.setEditable(false);
         JPanel panel = new JPanel();
         panel.add(area);
         document.longestRead = 0;
-        SwingUtils.getReadOnlyTexts(panel);
+        SwingUtils.getMessageTexts(panel);
         check("a long document is read only up to the limit (plus one character)",
-                String.valueOf(SwingUtils.READ_ONLY_TEXT_READ_LIMIT + 1),
+                String.valueOf(SwingUtils.MESSAGE_TEXT_READ_LIMIT + 1),
                 String.valueOf(document.longestRead));
     }
 
@@ -515,6 +515,6 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(empty);
         panel.add(readOnlyArea("still read"));
         check("a component whose document throws or gives null is left out", "still read",
-                SwingUtils.getReadOnlyTexts(panel));
+                SwingUtils.getMessageTexts(panel));
     }
 }

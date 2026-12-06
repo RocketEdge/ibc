@@ -9,7 +9,7 @@ Next step.
 
 - **What changed:** `GatewayDialogHandler` also logs the text of the dialog's non-editable
   text components and editor panes (editable or not) as one line, `Gateway dialog text:
-  <text>`, from the new `SwingUtils.getReadOnlyTexts`: document text, at most 8,192 characters
+  <text>`, from the new `SwingUtils.getMessageTexts`: document text, at most 8,192 characters
   read per component, white space and control characters (Unicode line separators included)
   folded to one space, the user names IBC was configured with (API and FIX), folded the same
   way, masked as `[USERNAME]` where they stand as whole words (one pass over one alternation
@@ -25,6 +25,10 @@ Next step.
   tests (`test/`, not shipped) run through `test/run-tests.sh` in `build.yml` and
   `release.yml`; the runner stops with exit status 2 when a test file is not named
   `*Test.java` or there is none. `.gitattributes` checks every `*.sh` out with LF endings.
+  Up to `25f8be3` the helper was `getReadOnlyTexts`, its test class `SwingUtilsReadOnlyTextsTest`
+  and its constants `READ_ONLY_TEXTS_MAX_LENGTH` and `READ_ONLY_TEXT_READ_LIMIT`; they are now
+  `getMessageTexts`, `SwingUtilsMessageTextsTest`, `MESSAGE_TEXTS_MAX_LENGTH` and
+  `MESSAGE_TEXT_READ_LIMIT`, because the helper also reads editable editor panes.
 - **Result:** 55 checks in three test classes pass (46 helper, 7 handler line, 2 runner). 51
   of 53 mutants each fail a check (each exclusion, fields editable or not, the read limit, each
   cut, the separator rules, the empty-text skip, the folding and its agreement with the word

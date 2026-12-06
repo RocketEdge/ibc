@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
-// Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getReadOnlyTexts and
+// Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getMessageTexts and
 // its constants and helpers (cutAtWordBoundary, replaceLongWords, isSpaceOrControl,
 // userNamePattern, maskUserNames, isWordCodePointBefore), used by GatewayDialogHandler.
 
@@ -275,21 +275,21 @@ class SwingUtils {
         return s;
     }
 
-    /** The longest text {@link #getReadOnlyTexts} returns, in characters. */
-    static final int READ_ONLY_TEXTS_MAX_LENGTH = 1000;
+    /** The longest text {@link #getMessageTexts} returns, in characters. */
+    static final int MESSAGE_TEXTS_MAX_LENGTH = 1000;
 
     /**
-     * The most characters {@link #getReadOnlyTexts} reads from one component's document: the
+     * The most characters {@link #getMessageTexts} reads from one component's document: the
      * read runs on the event dispatch thread, so a huge document must not stall the Gateway.
      */
-    static final int READ_ONLY_TEXT_READ_LIMIT = 8192;
+    static final int MESSAGE_TEXT_READ_LIMIT = 8192;
 
-    /** What {@link #getReadOnlyTexts} shows in place of a configured user name. */
+    /** What {@link #getMessageTexts} shows in place of a configured user name. */
     static final String MASKED_USER_NAME = "[USERNAME]";
 
     /**
-     * What {@link #getReadOnlyTexts} shows in place of a word longer than
-     * {@link #READ_ONLY_TEXTS_MAX_LENGTH}. It holds no space or control character, so the cut
+     * What {@link #getMessageTexts} shows in place of a word longer than
+     * {@link #MESSAGE_TEXTS_MAX_LENGTH}. It holds no space or control character, so the cut
      * treats it as one word and drops it whole: a marker with a space in it left its first half,
      * {@code [long}, at the end of a line it crossed the end of.
      */
@@ -323,16 +323,16 @@ class SwingUtils {
      * not, whatever it holds: those hold what a person types) and is either not editable or a
      * {@link JEditorPane} (a message pane is there to be read; whether the Gateway marks its pane
      * editable is not established); reads at most
-     * {@link #READ_ONLY_TEXT_READ_LIMIT} characters of its document's text, plus one to tell
+     * {@link #MESSAGE_TEXT_READ_LIMIT} characters of its document's text, plus one to tell
      * whether the limit cuts a word (plain text: an HTML document's markup is not part of it),
      * and drops a word the limit cuts; folds each run of
      * white space or control characters to one space and trims it, so the result is one log
      * line; replaces each user name that stands as a whole word, case ignored, by
      * {@link #MASKED_USER_NAME} (see {@link #userNamePattern}: a name glued to other letters or
      * digits is not masked); replaces each word longer than
-     * {@link #READ_ONLY_TEXTS_MAX_LENGTH} by {@link #LONG_WORD}, so such a word never empties
+     * {@link #MESSAGE_TEXTS_MAX_LENGTH} by {@link #LONG_WORD}, so such a word never empties
      * the line or hides the components after it; leaves out empty texts; joins the rest with
-     * {@code " | "}; returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before
+     * {@code " | "}; returns at most {@link #MESSAGE_TEXTS_MAX_LENGTH} characters, cut before
      * a word, never inside one (a cut user name or account id would escape the masking here and
      * the downstream redaction, which both recognise whole names only), and without a separator
      * left dangling by the cut. A component whose document throws or gives null is left out.
@@ -352,12 +352,12 @@ class SwingUtils {
      *     names of white space or control characters only are ignored
      * @return the joined texts, or an empty string when there are none
      */
-    static String getReadOnlyTexts(Container container, String... userNames) {
+    static String getMessageTexts(Container container, String... userNames) {
         Pattern userNamePattern = userNamePattern(userNames);
         ComponentIterator iter = new ComponentIterator(container);
         StringBuilder s = new StringBuilder();
         // One character past the cap is enough to tell whether the cap falls inside a word.
-        while (iter.hasNext() && s.length() <= READ_ONLY_TEXTS_MAX_LENGTH) {
+        while (iter.hasNext() && s.length() <= MESSAGE_TEXTS_MAX_LENGTH) {
             Component component = iter.next();
             if (!(component instanceof JTextComponent) || component instanceof JTextField) continue;
             JTextComponent textComponent = (JTextComponent) component;
@@ -365,8 +365,8 @@ class SwingUtils {
             String content;
             try {
                 Document document = textComponent.getDocument();
-                int readLength = Math.min(document.getLength(), READ_ONLY_TEXT_READ_LIMIT + 1);
-                content = cutAtWordBoundary(document.getText(0, readLength), READ_ONLY_TEXT_READ_LIMIT);
+                int readLength = Math.min(document.getLength(), MESSAGE_TEXT_READ_LIMIT + 1);
+                content = cutAtWordBoundary(document.getText(0, readLength), MESSAGE_TEXT_READ_LIMIT);
             } catch (BadLocationException | RuntimeException e) {
                 continue;
             }
@@ -377,7 +377,7 @@ class SwingUtils {
             if (s.length() != 0) s.append(" | ");
             s.append(content);
         }
-        String line = cutAtWordBoundary(s.toString(), READ_ONLY_TEXTS_MAX_LENGTH).trim();
+        String line = cutAtWordBoundary(s.toString(), MESSAGE_TEXTS_MAX_LENGTH).trim();
         // A cut right after a separator leaves it dangling at the end.
         if (line.length() < s.length() && line.endsWith(" |")) line = line.substring(0, line.length() - 2);
         return line;
@@ -405,12 +405,12 @@ class SwingUtils {
     }
 
     /**
-     * Returns {@code text} with every word longer than {@link #READ_ONLY_TEXTS_MAX_LENGTH}
+     * Returns {@code text} with every word longer than {@link #MESSAGE_TEXTS_MAX_LENGTH}
      * replaced by {@link #LONG_WORD}.
      *
      * <p>Contract: a word is a run of characters that are not spaces or control characters
      * ({@link #isSpaceOrControl}); every other character, and every word of at most
-     * {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, is kept as it is. One pass, linear in the
+     * {@link #MESSAGE_TEXTS_MAX_LENGTH} characters, is kept as it is. One pass, linear in the
      * length of {@code text} (it runs on the event dispatch thread).
      *
      * <p>Why: the line is cut before a word, never inside one, so a word longer than the whole
@@ -427,7 +427,7 @@ class SwingUtils {
         int wordStart = 0;
         for (int i = 0; i <= text.length(); i++) {
             if (i < text.length() && !isSpaceOrControl(text.charAt(i))) continue;
-            if (i - wordStart > READ_ONLY_TEXTS_MAX_LENGTH) replaced.append(LONG_WORD);
+            if (i - wordStart > MESSAGE_TEXTS_MAX_LENGTH) replaced.append(LONG_WORD);
             else replaced.append(text, wordStart, i);
             if (i < text.length()) replaced.append(text.charAt(i));
             wordStart = i + 1;

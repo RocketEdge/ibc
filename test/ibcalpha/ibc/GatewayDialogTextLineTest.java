@@ -12,7 +12,7 @@ import javax.swing.JTextArea;
 
 /**
  * Headless checks of {@link GatewayDialogHandler#dialogTextLine}. Run as a plain program, like
- * {@link SwingUtilsReadOnlyTextsTest}: one line per check, exit status 1 when any failed.
+ * {@link SwingUtilsMessageTextsTest}: one line per check, exit status 1 when any failed.
  *
  * <p>Why these cases: the handler runs on the Swing event thread, and any exception that leaves
  * a window handler ends IBC with UNHANDLED_EXCEPTION (TwsListener), which would stop a healthy

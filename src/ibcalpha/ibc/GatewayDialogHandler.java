@@ -88,11 +88,11 @@ public class GatewayDialogHandler implements WindowHandler {
 
     /**
      * Returns the one line to log for the text a Gateway dialog's text components show
-     * ({@link SwingUtils#getReadOnlyTexts}: non-editable ones and editor panes, never a field),
+     * ({@link SwingUtils#getMessageTexts}: non-editable ones and editor panes, never a field),
      * or null when the dialog shows none.
      *
      * <p>Contract: the line is {@link #DIALOG_TEXT_PREFIX} followed by
-     * {@link SwingUtils#getReadOnlyTexts} of the container with the names from
+     * {@link SwingUtils#getMessageTexts} of the container with the names from
      * {@code userNames} masked. When reading the names or the dialog throws a
      * {@link RuntimeException}, the line is the prefix followed by
      * {@code unreadable (<exception class name>)}: never the text, which could then hold an
@@ -108,7 +108,7 @@ public class GatewayDialogHandler implements WindowHandler {
      */
     static String dialogTextLine(Container container, Supplier<String[]> userNames) {
         try {
-            String text = SwingUtils.getReadOnlyTexts(container, userNames.get());
+            String text = SwingUtils.getMessageTexts(container, userNames.get());
             return text.isEmpty() ? null : DIALOG_TEXT_PREFIX + text;
         } catch (RuntimeException e) {
             return DIALOG_TEXT_PREFIX + "unreadable (" + e.getClass().getName() + ")";
