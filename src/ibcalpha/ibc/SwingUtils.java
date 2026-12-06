@@ -17,7 +17,7 @@
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
 // Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getReadOnlyTexts and
-// READ_ONLY_TEXTS_MAX_LENGTH, used by GatewayDialogHandler.
+// its constants and helpers (cutAtWordBoundary, maskUserNames), used by GatewayDialogHandler.
 
 package ibcalpha.ibc;
 
@@ -27,11 +27,14 @@ import java.awt.Window;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.swing.ComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -268,7 +271,25 @@ class SwingUtils {
     static final int READ_ONLY_TEXTS_MAX_LENGTH = 1000;
 
     /**
-     * Returns the text a dialog shows in its read-only text components, as one line.
+     * The most characters {@link #getReadOnlyTexts} reads from one component's document: the
+     * read runs on the event dispatch thread, so a huge document must not stall the Gateway.
+     */
+    static final int READ_ONLY_TEXT_READ_LIMIT = 8192;
+
+    /** What {@link #getReadOnlyTexts} shows in place of a configured user name. */
+    static final String MASKED_USER_NAME = "[USERNAME]";
+
+    /**
+     * A run of white space or control characters. {@code (?U)} makes {@code \s} Unicode white
+     * space (so U+0085, U+2028 and U+2029, which some log readers treat as line breaks, are
+     * folded too) and {@code \p{Cntrl}} every control character; {@link #isSpaceOrControl}
+     * accepts the same characters one at a time.
+     */
+    private static final Pattern SPACE_OR_CONTROL_RUN = Pattern.compile("(?U)[\\s\\p{Cntrl}]+");
+
+    /**
+     * Returns the text a dialog shows in its read-only text components, as one line, with the
+     * given user names masked.
      *
      * <p>RocketEdge addition (2026-12-06): IB Gateway 10.50 shows some messages of its
      * "Gateway" dialogs (for example "Connection to server failed: The security tokens ... have
@@ -277,44 +298,109 @@ class SwingUtils {
      * labels.
      *
      * <p>Contract: walks the container's components in the order of
-     * {@link ComponentIterator}; takes every {@link JTextComponent} that is not editable and is
-     * not a {@link JTextField} (so never a {@link JPasswordField} or a formatted field: those
-     * hold what a person types); reads its document's text (plain text: an HTML document's
-     * markup is not part of it); collapses each run of white space to one space and trims it;
-     * leaves out empty texts; joins the rest with {@code " | "}; returns at most
-     * {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, so a long document cannot flood the log.
-     * A component whose document cannot be read is left out. Never returns null.
+     * {@link ComponentIterator}; takes every {@link JTextComponent} that is not a
+     * {@link JTextField} (so never a {@link JPasswordField} or a formatted field: those hold what
+     * a person types) and is either not editable or a {@link JEditorPane} (a message pane is
+     * meant to be read; whether the Gateway marks it editable is not established); reads at most
+     * {@link #READ_ONLY_TEXT_READ_LIMIT} characters of its document's text, plus one to tell
+     * whether the limit cuts a word (plain text: an HTML document's markup is not part of it),
+     * and drops a word the limit cuts; folds each run of
+     * white space or control characters to one space and trims it, so the result is one log
+     * line; replaces every occurrence of a user name, case ignored, by
+     * {@link #MASKED_USER_NAME}; leaves out empty texts; joins the rest with {@code " | "};
+     * returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before a word, never
+     * inside one (a cut user name or account id would escape the masking here and the
+     * downstream redaction, which both recognise whole names only), and without a separator
+     * left dangling by the cut. A component whose document throws or gives null is left out.
+     * Never returns null.
      *
      * <p>Call it on the event dispatch thread, like every other reader of Swing components in
-     * IBC (window handlers run there).
+     * IBC (window handlers run there). It throws only what {@link ComponentIterator} throws while
+     * walking (for example a container that fails to list its components); the caller decides
+     * what to log then.
      *
-     * @param container the window or panel to read
+     * @param container the window or panel to read; never null (ComponentIterator ends IBC on a
+     *     null container)
+     * @param userNames the user names to mask; null, null elements and blank names are ignored
      * @return the joined texts, or an empty string when there are none
      */
-    static String getReadOnlyTexts(Container container) {
+    static String getReadOnlyTexts(Container container, String... userNames) {
         ComponentIterator iter = new ComponentIterator(container);
         StringBuilder s = new StringBuilder();
-        while (iter.hasNext()) {
+        // One character past the cap is enough to tell whether the cap falls inside a word.
+        while (iter.hasNext() && s.length() <= READ_ONLY_TEXTS_MAX_LENGTH) {
             Component component = iter.next();
             if (!(component instanceof JTextComponent) || component instanceof JTextField) continue;
             JTextComponent textComponent = (JTextComponent) component;
-            if (textComponent.isEditable()) continue;
+            if (textComponent.isEditable() && !(textComponent instanceof JEditorPane)) continue;
             String content;
             try {
                 Document document = textComponent.getDocument();
-                content = document.getText(0, document.getLength());
+                int readLength = Math.min(document.getLength(), READ_ONLY_TEXT_READ_LIMIT + 1);
+                content = cutAtWordBoundary(document.getText(0, readLength), READ_ONLY_TEXT_READ_LIMIT);
             } catch (BadLocationException | RuntimeException e) {
                 continue;
             }
-            content = content.replaceAll("\\s+", " ").trim();
+            content = maskUserNames(SPACE_OR_CONTROL_RUN.matcher(content).replaceAll(" ").trim(), userNames);
             if (content.isEmpty()) continue;
             if (s.length() != 0) s.append(" | ");
             s.append(content);
-            if (s.length() >= READ_ONLY_TEXTS_MAX_LENGTH) break;
         }
-        return s.length() > READ_ONLY_TEXTS_MAX_LENGTH
-                ? s.substring(0, READ_ONLY_TEXTS_MAX_LENGTH)
-                : s.toString();
+        String line = cutAtWordBoundary(s.toString(), READ_ONLY_TEXTS_MAX_LENGTH).trim();
+        // A cut right after a separator leaves it dangling at the end.
+        if (line.length() < s.length() && line.endsWith(" |")) line = line.substring(0, line.length() - 2);
+        return line;
+    }
+
+    /**
+     * Returns at most {@code max} characters of {@code text}, never part of a word.
+     *
+     * <p>Contract: returns {@code text} unchanged when it is not longer than {@code max};
+     * otherwise moves the cut back from index {@code max} to the nearest space or control
+     * character at or before it, so the word that index {@code max} falls in is dropped whole
+     * (a cut on a space keeps every word before it). Returns an empty string when no such
+     * character exists. Never splits a surrogate pair, because it cuts only before a space or a
+     * control character.
+     *
+     * @param text the text to cut; not null
+     * @param max the most characters to keep; not negative
+     * @return the cut text
+     */
+    static String cutAtWordBoundary(String text, int max) {
+        if (text.length() <= max) return text;
+        int end = max;
+        while (end > 0 && !isSpaceOrControl(text.charAt(end))) end--;
+        return text.substring(0, end);
+    }
+
+    /**
+     * Tells whether {@code c} is one of the characters {@link #SPACE_OR_CONTROL_RUN} folds:
+     * Unicode white space (Java white space, space separators, line and paragraph separators)
+     * or a control character (U+0000 to U+001F, U+007F to U+009F).
+     */
+    private static boolean isSpaceOrControl(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c);
+    }
+
+    /**
+     * Replaces every occurrence of each user name in {@code text}, case ignored, by
+     * {@link #MASKED_USER_NAME}. A name is matched literally (never as a regular expression) after
+     * trimming; null, null elements and blank names are ignored.
+     *
+     * @param text the text to mask; not null
+     * @param userNames the names to mask; may be null
+     * @return the masked text
+     */
+    static String maskUserNames(String text, String... userNames) {
+        if (userNames == null) return text;
+        String masked = text;
+        for (String userName : userNames) {
+            if (userName == null || userName.trim().isEmpty()) continue;
+            masked = Pattern.compile(Pattern.quote(userName.trim()), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                    .matcher(masked)
+                    .replaceAll(Matcher.quoteReplacement(MASKED_USER_NAME));
+        }
+        return masked;
     }
 
     static String getTexts(Container container) {

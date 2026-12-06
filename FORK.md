@@ -19,7 +19,8 @@ keeps this fork so a future Gateway UI change can be patched without an upstream
 
 Patches are accepted only for: IB Gateway or TWS UI changes that break login or dialog
 handling; security fixes; log-line stability needed by the BrokerSRE agent's log contract. No
-features. Every patch ships with an issue carrying reproduction evidence, a minimal diff, a
+features. Every patch ships with an issue carrying reproduction evidence (issues are disabled on
+this repository, so the patch's pull request carries the evidence instead), a minimal diff, a
 GPL section 5(a) change notice in each modified file, a green build and a paper-gateway
 verification. Patches are offered back to the IBC User Group.
 

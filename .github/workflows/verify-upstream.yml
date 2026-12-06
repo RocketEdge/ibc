@@ -1,6 +1,7 @@
 # Reproducibility evidence: rebuild IBC from this branch and compare the class list of the
 # produced IBC.jar with the jar inside the upstream 3.24.2 release zip. Byte identity is not
-# expected (jar timestamps differ); the class list and sizes must match. Runs weekly and on
+# expected (jar timestamps differ, and patched classes differ in size by design); the class
+# names must match (a patch that adds a class updates this comparison). Runs weekly and on
 # demand so a silent toolchain drift is noticed before a patch is ever needed.
 name: Verify against upstream 3.24.2
 

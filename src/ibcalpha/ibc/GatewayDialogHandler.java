@@ -17,24 +17,30 @@
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
 // Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): handleWindow also logs the
-// text of the dialog's read-only text components, on one line that starts with
-// "Gateway dialog text: ". The decision to cold-restart is unchanged.
+// text of the dialog's read-only text components, configured user names masked, on one line
+// that starts with "Gateway dialog text: " (dialogTextLine, configuredUserNames). The decision
+// to cold-restart is unchanged.
 
 package ibcalpha.ibc;
 
+import java.awt.Container;
 import java.awt.Window;
 import java.awt.event.WindowEvent;
+import java.util.function.Supplier;
 import javax.swing.JDialog;
 
 /**
- * Handles every dialog whose title contains "Gateway": logs what it says and, when its labels
- * begin with "Connection to server failed", stops IB Gateway for a cold restart.
+ * Handles the dialogs whose title contains "Gateway" that no earlier handler claimed (TwsListener
+ * gives a window to the first handler that recognises it, in the order IbcTws.createWindowHandlers
+ * sets): logs what it says and, when its labels begin with "Connection to server failed", stops
+ * IB Gateway for a cold restart.
  *
  * <p>RocketEdge change (2026-12-06): IB Gateway 10.50 shows that message in a read-only text
  * pane, not a label (for example "Connection to server failed: The security tokens associated
  * with your login credentials have expired ..." after IBKR's weekly token expiry), so the label
  * echo logged only the dialog's header. The handler now also logs the text pane's text as
- * {@code Gateway dialog text: <text>}, which a supervisor can act on. The cold-restart decision
+ * {@code Gateway dialog text: <text>} (configured user names masked; a fixed
+ * {@code unreadable} line when reading fails), which a supervisor can act on. The cold-restart decision
  * deliberately still reads the labels only: the same prefix carries reasons a new login cannot
  * fix, and IBC's start script relaunches after a cold restart without any bound, so whether to
  * start a fresh Gateway is left to the supervisor that can bound it.
@@ -57,8 +63,8 @@ public class GatewayDialogHandler implements WindowHandler {
         // since this is a generic dialog, we always log the text
         Utils.logToConsole(text);
         // RocketEdge: the message may be in a text pane (Gateway 10.50); log it on one line.
-        String paneText = SwingUtils.getReadOnlyTexts(window);
-        if (!paneText.isEmpty()) Utils.logToConsole("Gateway dialog text: " + paneText);
+        String paneLine = dialogTextLine(window, GatewayDialogHandler::configuredUserNames);
+        if (paneLine != null) Utils.logToConsole(paneLine);
         if (text.startsWith("Connection to server failed")) {
             Utils.logToConsole("Cold restart in progress");
             // stop tidily and do a cold restart
@@ -71,6 +77,46 @@ public class GatewayDialogHandler implements WindowHandler {
             // for other instances of this dialog, just leave it on display for the user to handle. For example,
             // it is used when setting Trusted IP addresses in the Gateway
         }
+    }
+
+    /** The start of the line {@link #dialogTextLine} gives; a supervisor matches on it. */
+    static final String DIALOG_TEXT_PREFIX = "Gateway dialog text: ";
+
+    /**
+     * Returns the one line to log for a Gateway dialog's read-only text, or null when the dialog
+     * shows none.
+     *
+     * <p>Contract: the line is {@link #DIALOG_TEXT_PREFIX} followed by
+     * {@link SwingUtils#getReadOnlyTexts} of the container with the names from
+     * {@code userNames} masked. When reading the names or the dialog throws a
+     * {@link RuntimeException}, the line is the prefix followed by
+     * {@code unreadable (<exception class name>)}: never the text, which could then hold an
+     * unmasked name, and never the exception's message. Never throws a RuntimeException.
+     *
+     * <p>Why it never throws: window handlers run on the Swing event thread, and TwsListener ends
+     * IBC with UNHANDLED_EXCEPTION on anything a handler throws, so a failure in this extra log
+     * line would otherwise stop a healthy Gateway.
+     *
+     * @param container the dialog (or, in tests, a panel) to read; never null
+     * @param userNames supplies the user names to mask; it may return null
+     * @return the line to log, or null when there is no text
+     */
+    static String dialogTextLine(Container container, Supplier<String[]> userNames) {
+        try {
+            String text = SwingUtils.getReadOnlyTexts(container, userNames.get());
+            return text.isEmpty() ? null : DIALOG_TEXT_PREFIX + text;
+        } catch (RuntimeException e) {
+            return DIALOG_TEXT_PREFIX + "unreadable (" + e.getClass().getName() + ")";
+        }
+    }
+
+    /**
+     * Returns the user names IBC was configured with (API and FIX), for masking only. Throws when
+     * the login manager is not set, which {@link #dialogTextLine} turns into its fixed line.
+     */
+    private static String[] configuredUserNames() {
+        LoginManager loginManager = LoginManager.loginManager();
+        return new String[] {loginManager.IBAPIUserName(), loginManager.FIXUserName()};
     }
 
     @Override

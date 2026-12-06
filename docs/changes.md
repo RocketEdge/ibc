@@ -8,12 +8,20 @@ Next step.
 ### 2026-12-06 — Patch 1: a Gateway dialog's text-pane message is logged (3.24.2-rocketedge.2)
 
 - **What changed:** `GatewayDialogHandler` also logs the text of the dialog's read-only text
-  components as one line, `Gateway dialog text: <text>`, from the new
-  `SwingUtils.getReadOnlyTexts` (document text, white space collapsed, never a text or password
-  field, at most 1,000 characters). The cold-restart decision is unchanged (labels only). A
-  plain-Java headless test (`test/`, not shipped) runs in `build.yml` and `release.yml`.
-- **Result:** the test's 8 checks pass; removing either exclusion (text fields, editable
-  components) makes a check fail. Unverified on a real dialog until the next weekly expiry.
+  components (and of an editor pane, editable or not) as one line, `Gateway dialog text:
+  <text>`, from the new `SwingUtils.getReadOnlyTexts`: document text, at most 8,192 characters
+  read per component, white space and control characters (Unicode line separators included)
+  folded to one space, the user names IBC was configured with masked as `[USERNAME]`, never a
+  text, password or formatted field, at most 1,000 characters cut before a word (never inside
+  one, so no name or id is shown in part). A failure while reading the names or the dialog logs
+  `Gateway dialog text: unreadable (<exception class>)` instead, because anything a window
+  handler throws ends IBC (TwsListener). The cold-restart decision is unchanged (labels only).
+  Plain-Java headless tests (`test/`, not shipped) run through `test/run-tests.sh` in
+  `build.yml` and `release.yml`.
+- **Result:** 21 checks in two test classes pass; 20 mutants of the two classes (each exclusion,
+  the read limit, each cut, the dangling separator, the empty-text skip, the folding, the
+  masking, both catches, the failure line) each fail a check.
+  Unverified on a real dialog until the next weekly expiry.
 - **What did NOT work / root cause:** on 2026-12-06 a BrokerSRE paper gateway (IB Gateway
   10.50.1j) lost its session to IBKR's weekly token expiry and showed "Connection to server
   failed: The security tokens associated with your login credentials have expired ..."; IBC
@@ -26,8 +34,9 @@ Next step.
   budget (its ADR 0020).
 - **Next step:** paper-gateway verification (the BrokerSRE paper soak logs in with the patched
   IBC), then tag `3.24.2-rocketedge.2`; the first real expiry afterwards confirms the line.
-  Issues are disabled on this repository, so the pull request carries the evidence FORK.md
-  asks of an issue.
+  Offering the patch to the IBC User Group is the owner's decision (`tasks/todo.md`). Issues
+  are disabled on this repository, so the pull request carries the evidence FORK.md asks of an
+  issue (FORK.md and the agent contract now say so).
 
 ### 2026-11-01 — Fork bootstrapped; 3.24.2 re-released byte-identical
 

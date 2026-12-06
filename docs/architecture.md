@@ -30,7 +30,7 @@ stable installer from IBKR for that purpose only. No IBKR binary is redistribute
 
 | # | Release | Classes | What it changes | Evidence |
 |---|---|---|---|---|
-| 1 | `3.24.2-rocketedge.2` | `GatewayDialogHandler`, `SwingUtils` | Logs a `Gateway` dialog's read-only text-pane text as `Gateway dialog text: <text>` (one line, at most 1,000 characters, never a text or password field). IBC's decision is unchanged | `docs/changes.md` (2026-12-06); test `test/ibcalpha/ibc/SwingUtilsReadOnlyTextsTest.java` |
+| 1 | `3.24.2-rocketedge.2` | `GatewayDialogHandler`, `SwingUtils` | Logs the text of a `Gateway` dialog's read-only text components (and of an editor pane, editable or not) as `Gateway dialog text: <text>`: one line, at most 1,000 characters cut before a word, configured user names masked as `[USERNAME]`, never a text, password or formatted field. A failure while reading logs `Gateway dialog text: unreadable (<exception class>)` and never leaves the handler. IBC's decision is unchanged | `docs/changes.md` (2026-12-06); tests `test/ibcalpha/ibc/SwingUtilsReadOnlyTextsTest.java`, `GatewayDialogTextLineTest.java` |
 
-Tests live in `test/` (plain Java, run headless by `build.yml` and `release.yml`); they are not
-part of the jar or the zips.
+Tests live in `test/` (plain Java, run headless by `test/run-tests.sh`, which `build.yml` and
+`release.yml` call); they are not part of the jar or the zips.

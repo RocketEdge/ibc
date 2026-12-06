@@ -5,12 +5,15 @@
 
 package ibcalpha.ibc;
 
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.PlainDocument;
 import javax.swing.text.html.HTMLEditorKit;
 
 /**
@@ -22,10 +25,14 @@ import javax.swing.text.html.HTMLEditorKit;
  * <p>Why these cases: Gateway 10.50 shows "Connection to server failed: The security tokens
  * ... have expired" in a read-only {@code JTextPane} with an HTML editor kit inside a
  * {@code JOptionPane}; IBC 3.24.2 read labels only and logged nothing of it. The helper must
- * return that text as one plain line, and must never return what a person types (a text field,
- * a password field, any editable component).
+ * return that text as one plain line, must never return what a person types (a text field, a
+ * password field, an editable text area), must never return a configured username, and must
+ * never show a word cut in part (a cut username or account id would leak past the masking and
+ * past the downstream redaction, which recognises whole identifiers only).
  */
 public final class SwingUtilsReadOnlyTextsTest {
+
+    private static final String USER = "synthuser2026";
 
     private static int failures = 0;
 
@@ -39,13 +46,21 @@ public final class SwingUtilsReadOnlyTextsTest {
      */
     public static void main(String[] args) {
         htmlTextPaneGivesItsPlainTextOnOneLine();
-        editableComponentsAreLeftOut();
-        textFieldsAndPasswordFieldsAreLeftOut();
+        editableTextAreasAreLeftOutButEditorPanesAreRead();
+        textPasswordAndFormattedFieldsAreLeftOut();
         labelsAreLeftOut();
         severalComponentsAreJoinedInOrder();
         emptyTextsAreLeftOut();
         nothingToReadGivesAnEmptyString();
-        theResultIsCappedAt1000Characters();
+        controlCharactersAndLineSeparatorsBecomeOneSpace();
+        userNamesAreMaskedWhateverTheirCase();
+        blankUserNamesMaskNothingAndNamesAreLiteral();
+        theResultIsCutAtAWordBoundaryWithin1000Characters();
+        aCutAfterASeparatorDropsTheSeparator();
+        aSingleWordLongerThanTheCapIsLeftOut();
+        aWordCutAtTheReadLimitIsLeftOut();
+        aLongDocumentIsReadOnlyUpToTheLimit();
+        aComponentThatCannotBeReadIsLeftOut();
         if (failures > 0) {
             System.out.println(failures + " check(s) failed");
             System.exit(1);
@@ -72,6 +87,12 @@ public final class SwingUtilsReadOnlyTextsTest {
         return pane;
     }
 
+    private static JTextArea readOnlyArea(String text) {
+        JTextArea area = new JTextArea(text);
+        area.setEditable(false);
+        return area;
+    }
+
     private static void htmlTextPaneGivesItsPlainTextOnOneLine() {
         JPanel panel = new JPanel();
         panel.add(new JLabel("IBKR GATEWAY"));
@@ -88,17 +109,17 @@ public final class SwingUtilsReadOnlyTextsTest {
                 SwingUtils.getReadOnlyTexts(panel));
     }
 
-    private static void editableComponentsAreLeftOut() {
+    private static void editableTextAreasAreLeftOutButEditorPanesAreRead() {
         JPanel panel = new JPanel();
+        panel.add(new JTextArea("typed by a person"));
         JTextPane editablePane = new JTextPane();
-        editablePane.setText("typed by a person");
+        editablePane.setText("a message pane left editable");
         panel.add(editablePane);
-        JTextArea editableArea = new JTextArea("also typed");
-        panel.add(editableArea);
-        check("editable components are left out", "", SwingUtils.getReadOnlyTexts(panel));
+        check("an editable text area is left out; an editor pane is read even when editable",
+                "a message pane left editable", SwingUtils.getReadOnlyTexts(panel));
     }
 
-    private static void textFieldsAndPasswordFieldsAreLeftOut() {
+    private static void textPasswordAndFormattedFieldsAreLeftOut() {
         JPanel panel = new JPanel();
         JTextField userName = new JTextField("someuser");
         userName.setEditable(false);
@@ -106,7 +127,10 @@ public final class SwingUtilsReadOnlyTextsTest {
         JPasswordField password = new JPasswordField("not-a-real-secret");
         password.setEditable(false);
         panel.add(password);
-        check("text fields and password fields are left out, even read-only", "",
+        JFormattedTextField formatted = new JFormattedTextField("formatted");
+        formatted.setEditable(false);
+        panel.add(formatted);
+        check("text, password and formatted fields are left out, even read-only", "",
                 SwingUtils.getReadOnlyTexts(panel));
     }
 
@@ -119,9 +143,7 @@ public final class SwingUtilsReadOnlyTextsTest {
 
     private static void severalComponentsAreJoinedInOrder() {
         JPanel panel = new JPanel();
-        JTextArea first = new JTextArea("first\n   line");
-        first.setEditable(false);
-        panel.add(first);
+        panel.add(readOnlyArea("first\n   line"));
         JPanel inner = new JPanel();
         inner.add(readOnlyHtmlPane("<html><body><p>second</p></body></html>"));
         panel.add(inner);
@@ -130,14 +152,13 @@ public final class SwingUtilsReadOnlyTextsTest {
     }
 
     private static void emptyTextsAreLeftOut() {
+        // The blank comes after a text, where keeping it would add a separator.
         JPanel panel = new JPanel();
-        JTextArea blank = new JTextArea(" \n\t ");
-        blank.setEditable(false);
-        panel.add(blank);
-        JTextArea text = new JTextArea("text");
-        text.setEditable(false);
-        panel.add(text);
-        check("empty texts are left out", "text", SwingUtils.getReadOnlyTexts(panel));
+        panel.add(readOnlyArea("text"));
+        panel.add(readOnlyArea(" \n\t "));
+        panel.add(readOnlyArea("more"));
+        panel.add(readOnlyArea(""));
+        check("empty texts are left out", "text | more", SwingUtils.getReadOnlyTexts(panel));
     }
 
     private static void nothingToReadGivesAnEmptyString() {
@@ -145,12 +166,112 @@ public final class SwingUtilsReadOnlyTextsTest {
                 SwingUtils.getReadOnlyTexts(new JPanel()));
     }
 
-    private static void theResultIsCappedAt1000Characters() {
+    private static void controlCharactersAndLineSeparatorsBecomeOneSpace() {
         JPanel panel = new JPanel();
-        JTextArea longText = new JTextArea("x".repeat(1500));
-        longText.setEditable(false);
-        panel.add(longText);
-        check("the result is capped at 1000 characters", "x".repeat(1000),
+        panel.add(readOnlyArea("a" + (char) 0x85 + "b" + (char) 0x2028 + "c" + (char) 0x2029
+                + "d" + (char) 0x00 + "e" + (char) 0x0B + "f\r\n\tg" + (char) 0x1B + (char) 0x7F
+                + "h"));
+        check("control characters and Unicode line separators become one space",
+                "a b c d e f g h", SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void userNamesAreMaskedWhateverTheirCase() {
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("Welcome " + USER.toUpperCase() + ", user " + USER + "."));
+        panel.add(readOnlyArea("FIX user fixsynth9"));
+        check("user names are masked whatever their case",
+                "Welcome [USERNAME], user [USERNAME]. | FIX user [USERNAME]",
+                SwingUtils.getReadOnlyTexts(panel, USER, "fixsynth9"));
+    }
+
+    private static void blankUserNamesMaskNothingAndNamesAreLiteral() {
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("axb and a.b stay apart"));
+        check("blank or missing user names mask nothing; a name is matched literally",
+                "axb and [USERNAME] stay apart",
+                SwingUtils.getReadOnlyTexts(panel, null, "", "  ", "a.b"));
+    }
+
+    private static void theResultIsCutAtAWordBoundaryWithin1000Characters() {
+        // 497 words "y" fill 993 characters plus a space; the next word straddles character
+        // 1000, so it must go whole, not in part.
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("y ".repeat(497) + "DUX000000tail and more"));
+        check("the result is cut at a word boundary within 1000 characters",
+                "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void aCutAfterASeparatorDropsTheSeparator() {
+        // 993 characters, the separator (to 996), then a word that straddles character 1000.
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("y ".repeat(497).trim()));
+        panel.add(readOnlyArea("DUX000000tail"));
+        check("a cut right after a separator drops the separator too",
+                "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void aSingleWordLongerThanTheCapIsLeftOut() {
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("x".repeat(1500)));
+        check("a single word longer than 1000 characters is left out", "",
+                SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void aWordCutAtTheReadLimitIsLeftOut() {
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea(" ".repeat(SwingUtils.READ_ONLY_TEXT_READ_LIMIT - 2) + USER));
+        check("a word cut at the per-component read limit is left out", "",
+                SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    /** A document that remembers the longest text a reader asked it for. */
+    private static final class ReadRecordingDocument extends PlainDocument {
+        private int longestRead = 0;
+
+        @Override
+        public String getText(int offset, int length) throws BadLocationException {
+            longestRead = Math.max(longestRead, length);
+            return super.getText(offset, length);
+        }
+    }
+
+    private static void aLongDocumentIsReadOnlyUpToTheLimit() {
+        // The read runs on the event dispatch thread: a huge document must not be read whole.
+        ReadRecordingDocument document = new ReadRecordingDocument();
+        JTextArea area = new JTextArea(document);
+        area.setText("word ".repeat(SwingUtils.READ_ONLY_TEXT_READ_LIMIT));
+        area.setEditable(false);
+        JPanel panel = new JPanel();
+        panel.add(area);
+        document.longestRead = 0;
+        SwingUtils.getReadOnlyTexts(panel);
+        check("a long document is read only up to the limit (plus one character)",
+                String.valueOf(SwingUtils.READ_ONLY_TEXT_READ_LIMIT + 1),
+                String.valueOf(document.longestRead));
+    }
+
+    private static void aComponentThatCannotBeReadIsLeftOut() {
+        JPanel panel = new JPanel();
+        PlainDocument broken = new PlainDocument() {
+            @Override
+            public String getText(int offset, int length) throws BadLocationException {
+                throw new IllegalStateException("cannot read");
+            }
+        };
+        JTextArea unreadable = new JTextArea(broken);
+        unreadable.setEditable(false);
+        panel.add(unreadable);
+        PlainDocument nullText = new PlainDocument() {
+            @Override
+            public String getText(int offset, int length) {
+                return null;
+            }
+        };
+        JTextArea empty = new JTextArea(nullText);
+        empty.setEditable(false);
+        panel.add(empty);
+        panel.add(readOnlyArea("still read"));
+        check("a component whose document throws or gives null is left out", "still read",
                 SwingUtils.getReadOnlyTexts(panel));
     }
 }

@@ -10,9 +10,8 @@ archived on 2026-09-01 and the BrokerSRE gateway image depends on it. This file 
 export IBC_BIN=/path/to/ibgateway/jars      # IB Gateway jars (classpath only)
 ant -noinput -buildfile build.xml -Dver=3.24.2 clean dist
 ls dist/IBC*-3.24.2.zip
-# tests (plain Java, headless; build.yml and release.yml run these two commands after ant):
-javac --release 17 -cp "target/classes:$IBC_BIN/*" -d target/test-classes $(find test -name '*.java')
-java -Djava.awt.headless=true -cp "target/classes:target/test-classes:$IBC_BIN/*" ibcalpha.ibc.SwingUtilsReadOnlyTextsTest
+# tests (plain Java, headless; build.yml and release.yml run exactly this after ant):
+bash test/run-tests.sh "$IBC_BIN"      # every test/**/*Test.java class; exit 1 when any check fails
 ```
 
 CI: `.github/workflows/build.yml` on every push to `brokersre`; `release.yml` on tags
@@ -22,8 +21,8 @@ CI: `.github/workflows/build.yml` on every push to `brokersre`; `release.yml` on
 
 1. `master` is upstream history, verbatim. All work happens on `brokersre` (the default branch).
 2. **Patch policy** (FORK.md): only Gateway/TWS UI breakage, security fixes and log-line
-   stability for the BrokerSRE log contract. No features. Each patch: issue with evidence,
-   minimal diff, GPL section 5(a) notice in every modified file, green build, paper-gateway
+   stability for the BrokerSRE log contract. No features. Each patch: issue with evidence
+   (issues are disabled on this repository, so the pull request carries it), minimal diff, GPL section 5(a) notice in every modified file, green build, paper-gateway
    verification before release, offered back to the IBC User Group.
 3. Release names `<upstream>-rocketedge.N`; the version string is injected with
    `-Dver=<tag>` at build time, so `IbcVersionInfo` reports it. `3.24.2-rocketedge.1` is a
