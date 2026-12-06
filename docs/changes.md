@@ -7,15 +7,16 @@ Next step.
 
 ### 2026-12-06 — Patch 1: a Gateway dialog's text-pane message is logged (3.24.2-rocketedge.2)
 
-- **What changed:** `GatewayDialogHandler` also logs the text of the dialog's read-only text
-  components (and of an editor pane, editable or not) as one line, `Gateway dialog text:
+- **What changed:** `GatewayDialogHandler` also logs the text of the dialog's non-editable
+  text components and editor panes (editable or not) as one line, `Gateway dialog text:
   <text>`, from the new `SwingUtils.getReadOnlyTexts`: document text, at most 8,192 characters
   read per component, white space and control characters (Unicode line separators included)
-  folded to one space, the user names IBC was configured with (API and FIX) masked as
-  `[USERNAME]` where they stand as whole words (one pass over one alternation of the names and
-  their full upper- and lower-case forms, longest first, case ignored), a word over 1,000
-  characters shown as `[long-word]` (no space, so the cut drops it whole), never a text,
-  password or formatted field, at most 1,000
+  folded to one space, the user names IBC was configured with (API and FIX), folded the same
+  way, masked as `[USERNAME]` where they stand as whole words (one pass over one alternation
+  of the names and their full upper- and lower-case forms, longest first, case ignored, the
+  character on each side judged by code point), a word over 1,000 characters shown as
+  `[long-word]` (no space, so the cut keeps or drops it whole), never a text, password or
+  formatted field (editable or not, whatever it holds), at most 1,000
   characters cut before a word (never inside one, so no name or id is shown in part). A
   RuntimeException while reading the names or the dialog logs `Gateway dialog text: unreadable
   (<exception class>)` instead, because anything a window handler throws ends IBC
@@ -23,26 +24,28 @@ Next step.
   tests (`test/`, not shipped) run through `test/run-tests.sh` in `build.yml` and
   `release.yml`; the runner stops with exit status 2 when a test file is not named
   `*Test.java` or there is none. `.gitattributes` checks every `*.sh` out with LF endings.
-- **Result:** 41 checks in three test classes pass. 40 of 42 mutants each fail a check (each
-  exclusion, the read limit, each cut, the separator rules, the empty-text skip, the folding
-  and its agreement with the word scan, the masking: whole words, each boundary and its
-  character class, longest first, both case forms, Unicode case, one pass; the long word and
-  its bound; both catches, the failure line, both configured names, both runner refusals). The
-  two that survive (W1: `handleWindow` passes no names; W3: it logs no line) change
-  `handleWindow`, which needs a real window that a headless test cannot create.
-  Unverified on a real dialog until the next weekly expiry.
+- **Result:** 48 checks in three test classes pass (39 helper, 7 handler line, 2 runner). 48
+  of 50 mutants each fail a check (each exclusion, fields editable or not, the read limit, each
+  cut, the separator rules, the empty-text skip, the folding and its agreement with the word
+  scan, the masking: names folded like the text, whole words, each boundary judged by code
+  point and its character class, longest first, both case forms, Unicode case, one pass; the
+  long word, its bound and its marker; both catches, the failure line, both configured names,
+  both runner refusals). The two that survive (W1: `handleWindow` passes no names; W3: it logs
+  no line) change `handleWindow`, which needs a real window that a headless test cannot
+  create. The review's seeded fuzz oracle finds no mismatch in 20,000 inputs (14 on
+  `efbe955`). Unverified on a real dialog until the next weekly expiry.
 - **What did NOT work / root cause:** on 2026-12-06 a BrokerSRE paper gateway (IB Gateway
   10.50.1j) lost its session to IBKR's weekly token expiry and showed "Connection to server
   failed: The security tokens associated with your login credentials have expired ..."; IBC
   logged only `IBKR GATEWAY` and an empty line, because the message is not in a label and
   `getLabelTexts` reads labels only (a third party's static inspection of 10.50.1e found it in
   a non-editable `JTextPane` with an HTML editor kit; the component 10.50.1j uses and its
-  editability have not been observed, so editor panes are read editable or not). The gateway stayed logged
-  out behind the dialog for 19 minutes until an operator restarted it. Upstream reports the
-  same: IbcAlpha/IBC#360, #361. IBC's own remedy was not enabled: `ibcstart.sh` relaunches after
-  a cold restart without a bound, and the "Connection to server failed" prefix also carries
-  reasons a login cannot fix; the BrokerSRE image ends the Gateway itself, within its restart
-  budget (its ADR 0020). The pull request's review of `f27eb95` found: masking by
+  editability have not been observed, so editor panes are read editable or not). The gateway
+  stayed logged out behind the dialog for 19 minutes until an operator restarted it. Upstream
+  reports the same: IbcAlpha/IBC#360, #361. IBC's own remedy was not enabled: `ibcstart.sh`
+  relaunches after a cold restart without a bound, and the "Connection to server failed"
+  prefix also carries reasons a login cannot fix; the BrokerSRE image ends the Gateway itself,
+  within its restart budget (its ADR 0020). The pull request's review of `f27eb95` found: masking by
   substring mutilated IBKR's own words (a name `ken` turned "tokens" into `to[USERNAME]s`, so
   the classifier would miss the expiry), masked its own output again (`[[USERNAME]]`) and left
   the tail of an overlapping name (`[USERNAME]d`); one word over 1,000 characters emptied the
@@ -51,7 +54,15 @@ Next step.
   `core.autocrlf=true` gave `run-tests.sh` CRLF endings, on which bash fails (`set: pipefail:
   invalid option name`); and mutants of the handler's name supplier (FIX name only) and of the
   space set survived every check. Whole-word masking has a cost (L05): a name glued to other
-  letters or digits is not masked.
+  letters or digits is not masked. The re-review of `efbe955` found: the marker `[long word]`
+  held a space, so the cut, which never splits a word, could keep `[long` and drop `word]`
+  (the review's seeded fuzz oracle: 14 of 20,000 lines ended so); names were trimmed with
+  `String.trim()`, which removes only characters up to U+0020, while the text was folded, so
+  a name ending in a no-break space or holding a tab never met the folded text and was logged
+  unmasked; the boundary before a name was a lookbehind, which java.util.regex steps back one
+  UTF-16 unit unless the pattern holds a supplementary character, so a name glued after
+  U+1D400 was masked while one glued before it was not; and the docs called the Gateway's
+  message pane read-only, which a third party read from 10.50.1e and no one here observed.
 - **Next step:** paper-gateway verification (the BrokerSRE paper soak logs in with the patched
   IBC), then tag `3.24.2-rocketedge.2`; the first real expiry afterwards confirms the line.
   `handleWindow`'s own wiring (the names it passes, the line it logs) has no headless test: the
