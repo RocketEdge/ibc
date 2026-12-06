@@ -28,5 +28,5 @@
       until a dialog that shows a configured user name is logged
 - [ ] Tag `3.24.2-rocketedge.2` (`release.yml`); check its Linux zip against upstream's: only
       `IBC.jar` and `version` differ (`build.xml` writes `${ver}`, the tag, into `version`)
-- [ ] The first real weekly expiry logs `Gateway dialog text: Connection to server failed: The security tokens ...` (at the earliest 2026-12-13 01:00 US/Eastern (EST, UTC−5) = 2026-12-13 06:00 UTC = 2026-12-13 14:00 SGT (UTC+8))
+- [ ] The first real weekly expiry logs `Gateway dialog text: Connection to server failed: The security tokens ...` (at the earliest 2026-12-13 01:00 America/New_York (EST, UTC−5) = 2026-12-13 06:00 UTC = 2026-12-13 14:00 SGT (UTC+8))
 - [ ] Owner decision: offer the patch to the IBC User Group
