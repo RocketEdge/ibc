@@ -17,7 +17,8 @@
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
 // Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getReadOnlyTexts and
-// its constants and helpers (cutAtWordBoundary, maskUserNames), used by GatewayDialogHandler.
+// its constants and helpers (cutAtWordBoundary, isSpaceOrControl, userNamePattern,
+// maskUserNames), used by GatewayDialogHandler.
 
 package ibcalpha.ibc;
 
@@ -27,6 +28,13 @@ import java.awt.Window;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.StringJoiner;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.swing.ComboBoxModel;
@@ -306,8 +314,9 @@ class SwingUtils {
      * whether the limit cuts a word (plain text: an HTML document's markup is not part of it),
      * and drops a word the limit cuts; folds each run of
      * white space or control characters to one space and trims it, so the result is one log
-     * line; replaces every occurrence of a user name, case ignored, by
-     * {@link #MASKED_USER_NAME}; leaves out empty texts; joins the rest with {@code " | "};
+     * line; replaces each user name that stands as a whole word, case ignored, by
+     * {@link #MASKED_USER_NAME} (see {@link #userNamePattern}: a name glued to other letters or
+     * digits is not masked); leaves out empty texts; joins the rest with {@code " | "};
      * returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before a word, never
      * inside one (a cut user name or account id would escape the masking here and the
      * downstream redaction, which both recognise whole names only), and without a separator
@@ -325,6 +334,7 @@ class SwingUtils {
      * @return the joined texts, or an empty string when there are none
      */
     static String getReadOnlyTexts(Container container, String... userNames) {
+        Pattern userNamePattern = userNamePattern(userNames);
         ComponentIterator iter = new ComponentIterator(container);
         StringBuilder s = new StringBuilder();
         // One character past the cap is enough to tell whether the cap falls inside a word.
@@ -341,7 +351,7 @@ class SwingUtils {
             } catch (BadLocationException | RuntimeException e) {
                 continue;
             }
-            content = maskUserNames(SPACE_OR_CONTROL_RUN.matcher(content).replaceAll(" ").trim(), userNames);
+            content = maskUserNames(SPACE_OR_CONTROL_RUN.matcher(content).replaceAll(" ").trim(), userNamePattern);
             if (content.isEmpty()) continue;
             if (s.length() != 0) s.append(" | ");
             s.append(content);
@@ -383,24 +393,67 @@ class SwingUtils {
     }
 
     /**
-     * Replaces every occurrence of each user name in {@code text}, case ignored, by
-     * {@link #MASKED_USER_NAME}. A name is matched literally (never as a regular expression) after
-     * trimming; null, null elements and blank names are ignored.
-     *
-     * @param text the text to mask; not null
-     * @param userNames the names to mask; may be null
-     * @return the masked text
+     * A character that joins a user name to a longer word: a letter or a digit of any script, or
+     * the underscore. In java.util.regex {@code \p{L}} and {@code \p{N}} are Unicode categories
+     * whatever the flags, so no flag is needed for other scripts.
      */
-    static String maskUserNames(String text, String... userNames) {
-        if (userNames == null) return text;
-        String masked = text;
+    private static final String WORD_CHARACTER = "[\\p{L}\\p{N}_]";
+
+    /**
+     * Returns the pattern that finds the given user names as whole words, or null when there is
+     * no name to mask.
+     *
+     * <p>Contract: ignores null, null elements and blank names, and trims the rest. The pattern is
+     * one alternation, so a match is replaced once and the replacement is never searched again (a
+     * name such as {@code username} never turns {@code [USERNAME]} into {@code [[USERNAME]]}).
+     * Its alternatives are each name, its {@code toUpperCase(Locale.ROOT)} and its
+     * {@code toLowerCase(Locale.ROOT)} form, every one quoted (a name is literal text, never a
+     * regular expression), longest first (of two names that start alike, such as {@code synth}
+     * and {@code synth-2026}, the longer is masked whole and leaves no tail). Matching ignores
+     * case, Unicode case too, one character at a time; the full upper- and lower-case forms add
+     * what that cannot match, because they change a name's length (U+00DF upper-cases to
+     * {@code SS}). A name matches only as a whole word: neither directly preceded nor directly
+     * followed by a {@link #WORD_CHARACTER letter, digit or underscore}.
+     *
+     * <p>Why whole words: a short name masked inside a longer word mutilated IBKR's own words
+     * (a name {@code ken} turned "security tokens" into "security to[USERNAME]s"), and the
+     * supervisor that matches the expiry phrase then missed every expiry. The accepted cost: a
+     * name glued to other letters or digits (for example {@code synthuser2026x}) is not masked,
+     * and a name that equals a word of a phrase masks that word there.
+     *
+     * @param userNames the user names to mask; may be null
+     * @return the pattern, or null when no name is left to mask
+     */
+    static Pattern userNamePattern(String... userNames) {
+        if (userNames == null) return null;
+        Set<String> forms = new LinkedHashSet<>();
         for (String userName : userNames) {
             if (userName == null || userName.trim().isEmpty()) continue;
-            masked = Pattern.compile(Pattern.quote(userName.trim()), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
-                    .matcher(masked)
-                    .replaceAll(Matcher.quoteReplacement(MASKED_USER_NAME));
+            String name = userName.trim();
+            forms.add(name);
+            forms.add(name.toUpperCase(Locale.ROOT));
+            forms.add(name.toLowerCase(Locale.ROOT));
         }
-        return masked;
+        if (forms.isEmpty()) return null;
+        List<String> longestFirst = new ArrayList<>(forms);
+        longestFirst.sort(Comparator.comparingInt(String::length).reversed());
+        StringJoiner alternatives = new StringJoiner("|");
+        for (String form : longestFirst) alternatives.add(Pattern.quote(form));
+        return Pattern.compile("(?<!" + WORD_CHARACTER + ")(?:" + alternatives + ")(?!" + WORD_CHARACTER + ")",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /**
+     * Replaces every match of {@code userNames} in {@code text} by {@link #MASKED_USER_NAME}, in
+     * one pass.
+     *
+     * @param text the text to mask; not null
+     * @param userNames the pattern from {@link #userNamePattern}; null masks nothing
+     * @return the masked text
+     */
+    static String maskUserNames(String text, Pattern userNames) {
+        if (userNames == null) return text;
+        return userNames.matcher(text).replaceAll(Matcher.quoteReplacement(MASKED_USER_NAME));
     }
 
     static String getTexts(Container container) {

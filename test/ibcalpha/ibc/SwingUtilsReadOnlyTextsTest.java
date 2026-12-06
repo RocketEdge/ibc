@@ -55,6 +55,15 @@ public final class SwingUtilsReadOnlyTextsTest {
         controlCharactersAndLineSeparatorsBecomeOneSpace();
         userNamesAreMaskedWhateverTheirCase();
         blankUserNamesMaskNothingAndNamesAreLiteral();
+        aNameInsideAWordIsNotMasked();
+        aNameAtTheStartOrEndOfAWordOrGluedToDigitsIsNotMasked();
+        aNameThatIsAWordOfTheExpiryPhraseIsMaskedThere();
+        overlappingNamesLeaveNoTailInEitherOrder();
+        theLongerOfTwoNamesThatStartAlikeWinsWhole();
+        theMaskIsNeverMaskedAgain();
+        aNamesFullUpperCaseFormIsMasked();
+        aNamesFullLowerCaseFormIsMasked();
+        nonAsciiLettersAreMatchedInAnyCase();
         theResultIsCutAtAWordBoundaryWithin1000Characters();
         aCutAfterASeparatorDropsTheSeparator();
         aSingleWordLongerThanTheCapIsLeftOut();
@@ -176,20 +185,105 @@ public final class SwingUtilsReadOnlyTextsTest {
     }
 
     private static void userNamesAreMaskedWhateverTheirCase() {
+        // The mixed-case form matters: the all-upper and all-lower forms are also masked as
+        // literal alternatives, so only a mixed case proves that matching ignores case.
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea("Welcome " + USER.toUpperCase() + ", user " + USER + "."));
+        panel.add(readOnlyArea("Welcome " + USER.toUpperCase() + ", user " + USER + " (SynthUser2026)."));
         panel.add(readOnlyArea("FIX user fixsynth9"));
         check("user names are masked whatever their case",
-                "Welcome [USERNAME], user [USERNAME]. | FIX user [USERNAME]",
+                "Welcome [USERNAME], user [USERNAME] ([USERNAME]). | FIX user [USERNAME]",
                 SwingUtils.getReadOnlyTexts(panel, USER, "fixsynth9"));
     }
 
     private static void blankUserNamesMaskNothingAndNamesAreLiteral() {
+        // The text ends with a non-word character, where an empty name would match.
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea("axb and a.b stay apart"));
+        panel.add(readOnlyArea("axb and a.b stay apart."));
         check("blank or missing user names mask nothing; a name is matched literally",
-                "axb and [USERNAME] stay apart",
+                "axb and [USERNAME] stay apart.",
                 SwingUtils.getReadOnlyTexts(panel, null, "", "  ", "a.b"));
+    }
+
+    /** Returns what {@link SwingUtils#getReadOnlyTexts} gives for one read-only text area. */
+    private static String maskedText(String text, String... userNames) {
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea(text));
+        return SwingUtils.getReadOnlyTexts(panel, userNames);
+    }
+
+    /** The phrase the BrokerSRE classifier matches after IBKR's weekly token expiry. */
+    private static final String EXPIRY = "Connection to server failed: The security tokens associated"
+            + " with your login credentials have expired (routinely) in accordance with our security"
+            + " protocols.";
+
+    private static void aNameInsideAWordIsNotMasked() {
+        // A substring match turned "tokens" into "to[USERNAME]s", and the classifier missed it.
+        check("a name inside a word is not masked: IBKR's expiry phrase stays intact", EXPIRY,
+                maskedText(EXPIRY, "ken"));
+    }
+
+    private static void aNameAtTheStartOrEndOfAWordOrGluedToDigitsIsNotMasked() {
+        // Letters, digits and the underscore join a name to a word; other characters part it.
+        check("a name at a word's start or end, or glued to digits or _, is not masked",
+                "security expired synth_2026 2026synth [USERNAME] ([USERNAME]) [USERNAME]-2026",
+                maskedText("security expired synth_2026 2026synth synth (synth) synth-2026",
+                        "secur", "pired", "synth"));
+    }
+
+    private static void aNameThatIsAWordOfTheExpiryPhraseIsMaskedThere() {
+        // The accepted cost of masking whole words: such a name breaks the phrase (L05).
+        check("a name that is a word of the expiry phrase is masked there, the rest stays",
+                EXPIRY.replace(" your ", " [USERNAME] "), maskedText(EXPIRY, "your"));
+    }
+
+    private static void overlappingNamesLeaveNoTailInEitherOrder() {
+        check("overlapping names leave no tail (abc, abcd)", "[USERNAME] [USERNAME] [USERNAME]",
+                maskedText("abc abcd ABCD", "abc", "abcd"));
+        check("overlapping names leave no tail (abcd, abc)", "[USERNAME] [USERNAME] [USERNAME]",
+                maskedText("abc abcd ABCD", "abcd", "abc"));
+    }
+
+    private static void theLongerOfTwoNamesThatStartAlikeWinsWhole() {
+        // "synth" is a whole word before the hyphen, so only longest-first keeps "-2026" masked.
+        check("the longer of two names that start alike wins whole (short first)",
+                "[USERNAME] and [USERNAME]", maskedText("synth-2026 and synth", "synth", "synth-2026"));
+        check("the longer of two names that start alike wins whole (long first)",
+                "[USERNAME] and [USERNAME]", maskedText("synth-2026 and synth", "synth-2026", "synth"));
+    }
+
+    private static void theMaskIsNeverMaskedAgain() {
+        check("the mask is never masked again (user, username)",
+                "[USERNAME], [USERNAME] and [USERNAME]",
+                maskedText("user, username and Username", "user", "username"));
+        check("the mask is never masked again (username, user)",
+                "[USERNAME], [USERNAME] and [USERNAME]",
+                maskedText("user, username and Username", "username", "user"));
+    }
+
+    private static void aNamesFullUpperCaseFormIsMasked() {
+        // Case-insensitive matching compares one character at a time: U+00DF (sharp s) never
+        // matches "SS", which is its full upper-case form.
+        String strasse = "stra" + (char) 0xDF + "e";
+        check("a name's full upper-case form is masked (sharp s as SS)", "[USERNAME] [USERNAME]",
+                maskedText("STRASSE " + strasse, strasse));
+    }
+
+    private static void aNamesFullLowerCaseFormIsMasked() {
+        // U+0130 (capital I with dot above) lower-cases to "i" plus U+0307 (combining dot above):
+        // two characters, which per-character case folding never matches.
+        String name = (char) 0x130 + "pek";
+        String lower = "i" + (char) 0x307 + "pek";
+        check("a name's full lower-case form is masked (capital I with dot)", "[USERNAME] left",
+                maskedText(lower + " left", name));
+    }
+
+    private static void nonAsciiLettersAreMatchedInAnyCase() {
+        // Capital E acute, then lower-case i diaeresis: neither the all-lower nor the all-upper
+        // form of the name equals this text, so only Unicode case folding matches it.
+        String lower = (char) 0xE9 + "lo" + (char) 0xEF + "se";
+        String titled = (char) 0xC9 + "lo" + (char) 0xEF + "se";
+        check("non-ASCII letters are matched in any case", "[USERNAME] left",
+                maskedText(titled + " left", lower));
     }
 
     private static void theResultIsCutAtAWordBoundaryWithin1000Characters() {
