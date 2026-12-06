@@ -5,6 +5,7 @@
 
 package ibcalpha.ibc;
 
+import java.util.regex.Pattern;
 import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -17,7 +18,8 @@ import javax.swing.text.PlainDocument;
 import javax.swing.text.html.HTMLEditorKit;
 
 /**
- * Headless checks of {@link SwingUtils#getReadOnlyTexts}. Run as a plain program (no test
+ * Headless checks of {@link SwingUtils#getReadOnlyTexts} and its masking helpers
+ * ({@link SwingUtils#maskUserNames} on its own too). Run as a plain program (no test
  * framework, so the fork's build gains no dependency): it prints one line per check and exits
  * with status 1 when any check fails. Only lightweight Swing components are created, inside a
  * {@link JPanel}, so it runs with {@code -Djava.awt.headless=true} and without a display.
@@ -69,6 +71,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         theMaskIsNeverMaskedAgain();
         theWordBoundaryIsJudgedByCodePointOnBothSides();
         aNameIsFoldedLikeTheText();
+        anEmptyMatchMasksNothingAndNeverHangs();
         aNamesFullUpperCaseFormIsMasked();
         aNamesFullLowerCaseFormIsMasked();
         nonAsciiLettersAreMatchedInAnyCase();
@@ -319,6 +322,29 @@ public final class SwingUtilsReadOnlyTextsTest {
                 maskedText("john smith and jane\tdoe end", "john\tsmith", "jane  doe"));
         check("a name of Unicode white space only masks nothing", "stay apart.",
                 maskedText("stay apart.", nbsp + (char) 0x2028));
+    }
+
+    private static void anEmptyMatchMasksNothingAndNeverHangs() {
+        // userNamePattern never builds a pattern that can match empty text, but maskUserNames runs
+        // on the event dispatch thread, so it must not depend on that: find returns an empty match
+        // at the same index again and again, and masking it there never ends.
+        check("an empty pattern masks nothing", "a short text.",
+                SwingUtils.maskUserNames("a short text.", Pattern.compile("")));
+        check("an empty match masks nothing in an empty text", "",
+                SwingUtils.maskUserNames("", Pattern.compile("x?")));
+        check("a pattern that can match empty masks only its non-empty whole-word matches",
+                "a b [USERNAME].", SwingUtils.maskUserNames("a b x.", Pattern.compile("x?")));
+        check("a non-empty whole-word match after empty ones is masked", "hi [USERNAME]",
+                SwingUtils.maskUserNames("hi john", Pattern.compile("(?:john)?")));
+        check("a non-empty match glued to a word before it is not masked", "xjohn [USERNAME]",
+                SwingUtils.maskUserNames("xjohn john", Pattern.compile("(?:john)?")));
+        // After an empty match the search goes on from the next code point, never from inside a
+        // surrogate pair: there this pattern would find the emoji's low surrogate and "john".
+        int emoji = 0x1F600;
+        String glued = new String(Character.toChars(emoji)) + "john";
+        check("after an empty match the search steps a whole code point", glued,
+                SwingUtils.maskUserNames(glued,
+                        Pattern.compile("(?:" + Character.lowSurrogate(emoji) + "john)?")));
     }
 
     private static void aNamesFullUpperCaseFormIsMasked() {

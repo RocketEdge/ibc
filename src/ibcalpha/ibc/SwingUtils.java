@@ -511,19 +511,27 @@ class SwingUtils {
     }
 
     /**
-     * Replaces every match of {@code userNames} in {@code text} that no word character directly
-     * precedes by {@link #MASKED_USER_NAME}, in one pass.
+     * Replaces every non-empty match of {@code userNames} in {@code text} that no word character
+     * directly precedes by {@link #MASKED_USER_NAME}, in one pass.
      *
      * <p>Contract: the pattern ({@link #userNamePattern}) already refuses a name directly followed
      * by a {@link #WORD_CHARACTER}; this method refuses a match directly preceded by one, judged by
      * code point ({@link #isWordCodePointBefore}), and then looks for a name from the next code
-     * point on, which is what a failed lookbehind at that position would do. The text between
-     * matches is copied unchanged and a mask is never searched again.
+     * point on, which is what a failed lookbehind at that position would do. An empty match masks
+     * nothing and is skipped the same way, from the next code point; one at the end of the text
+     * ends the search. Every pass of the loop therefore moves on by at least one code point, so it
+     * ends for any pattern. The text between matches is copied unchanged and a mask is never
+     * searched again.
      *
      * <p>Why not a lookbehind in the pattern: java.util.regex steps a lookbehind back one UTF-16
      * unit unless the pattern itself holds a character outside the BMP, so it saw only the low
      * surrogate of a letter such as U+1D400 before a name and masked a name glued to it, while
      * the lookahead, which reads code points, left the same name glued after it alone.
+     *
+     * <p>Why empty matches are skipped although {@link #userNamePattern} never builds a pattern
+     * that can match empty text: fail safe. {@code find} returns an empty match at the same index
+     * again and again, so masking it looped until the masks filled the heap; this runs on the
+     * event dispatch thread, where a hang would stall IBC's handling of every later window.
      *
      * @param text the text to mask; not null
      * @param userNames the pattern from {@link #userNamePattern}; null masks nothing
@@ -537,7 +545,8 @@ class SwingUtils {
         int from = 0;
         while (matcher.find(from)) {
             int start = matcher.start();
-            if (isWordCodePointBefore(text, start)) {
+            if (matcher.end() == start || isWordCodePointBefore(text, start)) {
+                if (start == text.length()) break;
                 from = start + Character.charCount(text.codePointAt(start));
                 continue;
             }
