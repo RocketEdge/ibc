@@ -11,16 +11,24 @@ Next step.
   components (and of an editor pane, editable or not) as one line, `Gateway dialog text:
   <text>`, from the new `SwingUtils.getReadOnlyTexts`: document text, at most 8,192 characters
   read per component, white space and control characters (Unicode line separators included)
-  folded to one space, the user names IBC was configured with masked as `[USERNAME]`, never a
-  text, password or formatted field, at most 1,000 characters cut before a word (never inside
-  one, so no name or id is shown in part). A failure while reading the names or the dialog logs
-  `Gateway dialog text: unreadable (<exception class>)` instead, because anything a window
-  handler throws ends IBC (TwsListener). The cold-restart decision is unchanged (labels only).
-  Plain-Java headless tests (`test/`, not shipped) run through `test/run-tests.sh` in
-  `build.yml` and `release.yml`.
-- **Result:** 21 checks in two test classes pass; 20 mutants of the two classes (each exclusion,
-  the read limit, each cut, the dangling separator, the empty-text skip, the folding, the
-  masking, both catches, the failure line) each fail a check.
+  folded to one space, the user names IBC was configured with (API and FIX) masked as
+  `[USERNAME]` where they stand as whole words (one pass over one alternation of the names and
+  their full upper- and lower-case forms, longest first, case ignored), a word over 1,000
+  characters shown as `[long word]`, never a text, password or formatted field, at most 1,000
+  characters cut before a word (never inside one, so no name or id is shown in part). A
+  RuntimeException while reading the names or the dialog logs `Gateway dialog text: unreadable
+  (<exception class>)` instead, because anything a window handler throws ends IBC
+  (TwsListener). The cold-restart decision is unchanged (labels only). Plain-Java headless
+  tests (`test/`, not shipped) run through `test/run-tests.sh` in `build.yml` and
+  `release.yml`; the runner stops with exit status 2 when a test file is not named
+  `*Test.java` or there is none. `.gitattributes` checks every `*.sh` out with LF endings.
+- **Result:** 41 checks in three test classes pass. 40 of 42 mutants each fail a check (each
+  exclusion, the read limit, each cut, the separator rules, the empty-text skip, the folding
+  and its agreement with the word scan, the masking: whole words, each boundary and its
+  character class, longest first, both case forms, Unicode case, one pass; the long word and
+  its bound; both catches, the failure line, both configured names, both runner refusals). The
+  two that survive (W1: `handleWindow` passes no names; W3: it logs no line) change
+  `handleWindow`, which needs a real window that a headless test cannot create.
   Unverified on a real dialog until the next weekly expiry.
 - **What did NOT work / root cause:** on 2026-12-06 a BrokerSRE paper gateway (IB Gateway
   10.50.1j) lost its session to IBKR's weekly token expiry and showed "Connection to server
@@ -31,9 +39,20 @@ Next step.
   same: IbcAlpha/IBC#360, #361. IBC's own remedy was not enabled: `ibcstart.sh` relaunches after
   a cold restart without a bound, and the "Connection to server failed" prefix also carries
   reasons a login cannot fix; the BrokerSRE image ends the Gateway itself, within its restart
-  budget (its ADR 0020).
+  budget (its ADR 0020). The pull request's review of `f27eb95` found: masking by
+  substring mutilated IBKR's own words (a name `ken` turned "tokens" into `to[USERNAME]s`, so
+  the classifier would miss the expiry), masked its own output again (`[[USERNAME]]`) and left
+  the tail of an overlapping name (`[USERNAME]d`); one word over 1,000 characters emptied the
+  whole line and stopped the read before the message pane; the runner passed when a test file
+  was not named `*Test.java` (it compiled and never ran); a Windows checkout with
+  `core.autocrlf=true` gave `run-tests.sh` CRLF endings, on which bash fails (`set: pipefail:
+  invalid option name`); and mutants of the handler's name supplier (FIX name only) and of the
+  space set survived every check. Whole-word masking has a cost (L05): a name glued to other
+  letters or digits is not masked.
 - **Next step:** paper-gateway verification (the BrokerSRE paper soak logs in with the patched
   IBC), then tag `3.24.2-rocketedge.2`; the first real expiry afterwards confirms the line.
+  `handleWindow`'s own wiring (the names it passes, the line it logs) has no headless test: the
+  line on a real dialog checks that it is logged; the names it passes are checked by review.
   Offering the patch to the IBC User Group is the owner's decision (`tasks/todo.md`). Issues
   are disabled on this repository, so the pull request carries the evidence FORK.md asks of an
   issue (FORK.md and the agent contract now say so).

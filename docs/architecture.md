@@ -30,7 +30,20 @@ stable installer from IBKR for that purpose only. No IBKR binary is redistribute
 
 | # | Release | Classes | What it changes | Evidence |
 |---|---|---|---|---|
-| 1 | `3.24.2-rocketedge.2` | `GatewayDialogHandler`, `SwingUtils` | Logs the text of a `Gateway` dialog's read-only text components (and of an editor pane, editable or not) as `Gateway dialog text: <text>`: one line, at most 1,000 characters cut before a word, configured user names masked as `[USERNAME]`, never a text, password or formatted field. A failure while reading logs `Gateway dialog text: unreadable (<exception class>)` and never leaves the handler. IBC's decision is unchanged | `docs/changes.md` (2026-12-06); tests `test/ibcalpha/ibc/SwingUtilsReadOnlyTextsTest.java`, `GatewayDialogTextLineTest.java` |
+| 1 | `3.24.2-rocketedge.2` | `GatewayDialogHandler`, `SwingUtils` | Logs the text of a `Gateway` dialog's read-only text components (and of an editor pane, editable or not) as `Gateway dialog text: <text>`: one line, at most 1,000 characters cut before a word, a word longer than that shown as `[long word]`, configured user names (API and FIX) masked as `[USERNAME]` where they stand as whole words (one pass, longest first, case ignored, so IBKR's own words stay intact), never a text, password or formatted field. A RuntimeException while reading logs `Gateway dialog text: unreadable (<exception class>)` and never leaves the handler. IBC's decision is unchanged | `docs/changes.md` (2026-12-06); tests `test/ibcalpha/ibc/SwingUtilsReadOnlyTextsTest.java`, `GatewayDialogTextLineTest.java` |
+
+```mermaid
+flowchart LR
+  pane["each read-only text component"] --> read["read at most 8,192 chars;<br/>drop a word the limit cuts"]
+  read --> fold["fold white space and<br/>control characters to one space"]
+  fold --> mask["mask configured user names<br/>(whole words, one pass)"]
+  mask --> long["word over 1,000 chars<br/>becomes [long word]"]
+  long --> join["join non-empty texts with ' | ';<br/>cut the line at 1,000 chars before a word"]
+  join --> line["Gateway dialog text: ...<br/>(or ... unreadable (class))"]
+```
 
 Tests live in `test/` (plain Java, run headless by `test/run-tests.sh`, which `build.yml` and
-`release.yml` call); they are not part of the jar or the zips.
+`release.yml` call); they are not part of the jar or the zips. The runner stops with exit status
+2 before compiling when a `.java` file under `test/` is not named `*Test.java` or when there is
+none, so no test compiles and then silently never runs (`test/RunTestsScriptTest.java`).
+`.gitattributes` checks every `*.sh` out with LF endings, also on a Windows host.

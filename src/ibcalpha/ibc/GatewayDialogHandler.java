@@ -39,7 +39,7 @@ import javax.swing.JDialog;
  * pane, not a label (for example "Connection to server failed: The security tokens associated
  * with your login credentials have expired ..." after IBKR's weekly token expiry), so the label
  * echo logged only the dialog's header. The handler now also logs the text pane's text as
- * {@code Gateway dialog text: <text>} (configured user names masked; a fixed
+ * {@code Gateway dialog text: <text>} (configured user names masked as whole words; a fixed
  * {@code unreadable} line when reading fails), which a supervisor can act on. The cold-restart decision
  * deliberately still reads the labels only: the same prefix carries reasons a new login cannot
  * fix, and IBC's start script relaunches after a cold restart without any bound, so whether to

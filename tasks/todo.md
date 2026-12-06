@@ -10,8 +10,16 @@
 ## Patch 1 — a Gateway dialog's text-pane message is logged (2026-12-06)
 
 - [x] Patch, tests, docs; pull request #1 carries the evidence (issues are disabled)
+- [x] Review of `f27eb95` fixed: user names masked as whole words in one pass, `[long word]`, the
+      handler's name supplier tested, the runner refuses a test that would never run, `*.sh`
+      checked out LF (`.gitattributes`); 41 checks in three classes
 - [ ] Independent review; green `build.yml`; merge
-- [ ] Paper-gateway verification: the BrokerSRE paper soak logs in with this branch's `IBC.jar`
-- [ ] Tag `3.24.2-rocketedge.2` (`release.yml`); check its Linux zip against upstream's: only `IBC.jar` differs
+- [ ] Paper-gateway verification: the BrokerSRE paper soak logs in with this branch's `IBC.jar`.
+      `handleWindow`'s own wiring needs a real window, so no headless test covers it (mutants W1,
+      handleWindow passes no user names, and W3, handleWindow logs no line, survive): the line
+      appearing on a real dialog checks W3; W1 is checked only by reading `handleWindow` in review
+      until a dialog that shows a configured user name is logged
+- [ ] Tag `3.24.2-rocketedge.2` (`release.yml`); check its Linux zip against upstream's: only
+      `IBC.jar` and `version` differ (`build.xml` writes `${ver}`, the tag, into `version`)
 - [ ] The first real weekly expiry logs `Gateway dialog text: Connection to server failed: The security tokens ...` (2026-12-13 01:00 US/Eastern at the earliest)
 - [ ] Owner decision: offer the patch to the IBC User Group

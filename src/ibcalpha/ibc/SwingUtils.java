@@ -326,16 +326,19 @@ class SwingUtils {
      * digits is not masked); replaces each word longer than
      * {@link #READ_ONLY_TEXTS_MAX_LENGTH} by {@link #LONG_WORD}, so such a word never empties
      * the line or hides the components after it; leaves out empty texts; joins the rest with
-     * {@code " | "}; returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before a word, never
-     * inside one (a cut user name or account id would escape the masking here and the
-     * downstream redaction, which both recognise whole names only), and without a separator
+     * {@code " | "}; returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before
+     * a word, never inside one (a cut user name or account id would escape the masking here and
+     * the downstream redaction, which both recognise whole names only), and without a separator
      * left dangling by the cut. A component whose document throws or gives null is left out.
      * Never returns null.
      *
      * <p>Call it on the event dispatch thread, like every other reader of Swing components in
-     * IBC (window handlers run there). It throws only what {@link ComponentIterator} throws while
-     * walking (for example a container that fails to list its components); the caller decides
-     * what to log then.
+     * IBC (window handlers run there). It throws what {@link ComponentIterator} throws while
+     * walking (for example a container that fails to list its components) and what a text
+     * component's {@code isEditable} throws (it is called before the per-component catch, which
+     * covers only reading the document); the caller decides what to log then
+     * (GatewayDialogHandler.dialogTextLine logs a fixed {@code unreadable} line for any
+     * RuntimeException).
      *
      * @param container the window or panel to read; never null (ComponentIterator ends IBC on a
      *     null container)

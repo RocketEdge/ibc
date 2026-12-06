@@ -11,7 +11,9 @@ export IBC_BIN=/path/to/ibgateway/jars      # IB Gateway jars (classpath only)
 ant -noinput -buildfile build.xml -Dver=3.24.2 clean dist
 ls dist/IBC*-3.24.2.zip
 # tests (plain Java, headless; build.yml and release.yml run exactly this after ant):
-bash test/run-tests.sh "$IBC_BIN"      # every test/**/*Test.java class; exit 1 when any check fails
+bash test/run-tests.sh "$IBC_BIN"      # every test/**/*Test.java class; exit 1 when any check fails,
+                                       # 2 when a test/**/*.java is not *Test.java or there is none
+# *.sh is checked out LF (.gitattributes); bash on Linux fails on a CRLF copy
 ```
 
 CI: `.github/workflows/build.yml` on every push to `brokersre`; `release.yml` on tags

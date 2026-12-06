@@ -26,9 +26,11 @@ import javax.swing.text.html.HTMLEditorKit;
  * ... have expired" in a read-only {@code JTextPane} with an HTML editor kit inside a
  * {@code JOptionPane}; IBC 3.24.2 read labels only and logged nothing of it. The helper must
  * return that text as one plain line, must never return what a person types (a text field, a
- * password field, an editable text area), must never return a configured username, and must
- * never show a word cut in part (a cut username or account id would leak past the masking and
- * past the downstream redaction, which recognises whole identifiers only).
+ * password field, an editable text area), must mask a configured user name wherever it stands as
+ * a whole word while leaving IBKR's own words intact (the BrokerSRE supervisor matches the expiry
+ * phrase), must never show a word cut in part (a cut username or account id would leak past the
+ * masking and past the downstream redaction, which recognises whole identifiers only), and must
+ * never let one overlong word empty the line.
  */
 public final class SwingUtilsReadOnlyTextsTest {
 
