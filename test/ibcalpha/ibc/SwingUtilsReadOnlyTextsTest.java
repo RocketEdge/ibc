@@ -72,6 +72,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         theWordBoundaryIsJudgedByCodePointOnBothSides();
         aNameIsFoldedLikeTheText();
         anEmptyMatchMasksNothingAndNeverHangs();
+        namesThatFoldToNothingBuildNoPattern();
         aNamesFullUpperCaseFormIsMasked();
         aNamesFullLowerCaseFormIsMasked();
         nonAsciiLettersAreMatchedInAnyCase();
@@ -345,6 +346,15 @@ public final class SwingUtilsReadOnlyTextsTest {
         check("after an empty match the search steps a whole code point", glued,
                 SwingUtils.maskUserNames(glued,
                         Pattern.compile("(?:" + Character.lowSurrogate(emoji) + "john)?")));
+    }
+
+    private static void namesThatFoldToNothingBuildNoPattern() {
+        // Since maskUserNames skips empty matches, an empty alternative in the pattern would mask
+        // nothing, so the masked text cannot show whether such a name was left out: the contract
+        // of userNamePattern (null when no name is left to mask) can.
+        String nbsp = String.valueOf((char) 0xA0);
+        check("names that fold to nothing build no pattern", "null",
+                String.valueOf(SwingUtils.userNamePattern(null, "", "  ", nbsp + (char) 0x2028)));
     }
 
     private static void aNamesFullUpperCaseFormIsMasked() {
