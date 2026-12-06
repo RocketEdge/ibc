@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# This file is part of the RocketEdge maintenance fork of IBC (GPL-3.0-or-later).
+# Added by RocketEdge on 2026-12-06 (GPL section 5(a) notice): the runner of the fork's
+# plain-Java tests, which build.yml and release.yml call (docs/changes.md, 2026-12-06).
+#
 # Runs the fork's plain-Java tests: compiles every test/**/*.java against target/classes (from
 # the Ant build) and the IB Gateway jars, then runs every one of them as a test class, headless.
 # Every test class runs even when an earlier one fails; the exit status is 1 when any failed,
