@@ -297,9 +297,10 @@ class SwingUtils {
      * A run of white space or control characters. {@code (?U)} makes {@code \s} Unicode white
      * space (so U+0085, U+2028 and U+2029, which some log readers treat as line breaks, are
      * folded too) and {@code \p{Cntrl}} every control character; {@link #isSpaceOrControl}
-     * accepts the same characters one at a time.
+     * accepts the same characters one at a time (package-private so a test can prove that on
+     * every BMP character).
      */
-    private static final Pattern SPACE_OR_CONTROL_RUN = Pattern.compile("(?U)[\\s\\p{Cntrl}]+");
+    static final Pattern SPACE_OR_CONTROL_RUN = Pattern.compile("(?U)[\\s\\p{Cntrl}]+");
 
     /**
      * Returns the text a dialog shows in its read-only text components, as one line, with the
@@ -427,9 +428,13 @@ class SwingUtils {
     /**
      * Tells whether {@code c} is one of the characters {@link #SPACE_OR_CONTROL_RUN} folds:
      * Unicode white space (Java white space, space separators, line and paragraph separators)
-     * or a control character (U+0000 to U+001F, U+007F to U+009F).
+     * or a control character (U+0000 to U+001F, U+007F to U+009F). The cut and the long-word
+     * scan use it, so they part words exactly where the folding puts a space.
+     *
+     * @param c the character to judge
+     * @return true when the folding would turn {@code c} into (part of) one space
      */
-    private static boolean isSpaceOrControl(char c) {
+    static boolean isSpaceOrControl(char c) {
         return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c);
     }
 

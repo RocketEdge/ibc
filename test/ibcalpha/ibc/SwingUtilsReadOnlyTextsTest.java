@@ -66,6 +66,8 @@ public final class SwingUtilsReadOnlyTextsTest {
         nonAsciiLettersAreMatchedInAnyCase();
         theResultIsCutAtAWordBoundaryWithin1000Characters();
         aCutAfterASeparatorDropsTheSeparator();
+        anUncutLineKeepsATrailingSeparatorOfItsOwn();
+        theFoldingAndTheWordBoundariesAgreeOnEveryBmpCharacter();
         aWordLongerThanTheCapIsShownAsAFixedText();
         aLongWordDoesNotHideLaterComponents();
         aWordOfExactlyTheCapIsKept();
@@ -304,6 +306,31 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(readOnlyArea("DUX000000tail"));
         check("a cut right after a separator drops the separator too",
                 "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void anUncutLineKeepsATrailingSeparatorOfItsOwn() {
+        // The dangling " |" is dropped only when the cut made it; a text may end that way.
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("a |"));
+        check("an uncut line keeps a trailing \" |\" of its own text", "a |",
+                SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void theFoldingAndTheWordBoundariesAgreeOnEveryBmpCharacter() {
+        // The cut and the long-word scan judge one character at a time (isSpaceOrControl), the
+        // folding by pattern: a character only one of them treats as a space would let a cut
+        // land inside what the folding shows as one word, or leave a line break in the line.
+        int disagreements = 0;
+        StringBuilder firstFew = new StringBuilder();
+        for (int code = 0; code <= 0xFFFF; code++) {
+            char c = (char) code;
+            boolean folded = SwingUtils.SPACE_OR_CONTROL_RUN.matcher(String.valueOf(c)).matches();
+            if (folded != SwingUtils.isSpaceOrControl(c) && disagreements++ < 5) {
+                firstFew.append(String.format(" U+%04X", code));
+            }
+        }
+        check("the folding pattern and isSpaceOrControl agree on all 65,536 BMP characters", "0",
+                disagreements + firstFew.toString());
     }
 
     private static void aWordLongerThanTheCapIsShownAsAFixedText() {
