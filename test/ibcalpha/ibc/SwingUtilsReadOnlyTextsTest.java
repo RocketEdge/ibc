@@ -72,6 +72,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         theFoldingAndTheWordBoundariesAgreeOnEveryBmpCharacter();
         aWordLongerThanTheCapIsShownAsAFixedText();
         aLongWordDoesNotHideLaterComponents();
+        aLongWordMarkerAcrossTheCapGoesWhole();
         aWordOfExactlyTheCapIsKept();
         aWordCutAtTheReadLimitIsLeftOut();
         aLongDocumentIsReadOnlyUpToTheLimit();
@@ -338,8 +339,8 @@ public final class SwingUtilsReadOnlyTextsTest {
     private static void aWordLongerThanTheCapIsShownAsAFixedText() {
         JPanel panel = new JPanel();
         panel.add(readOnlyArea("before " + "x".repeat(1500) + " after"));
-        check("a word longer than 1000 characters is shown as [long word]",
-                "before [long word] after", SwingUtils.getReadOnlyTexts(panel));
+        check("a word longer than 1000 characters is shown as [long-word]",
+                "before [long-word] after", SwingUtils.getReadOnlyTexts(panel));
     }
 
     private static void aLongWordDoesNotHideLaterComponents() {
@@ -348,8 +349,18 @@ public final class SwingUtilsReadOnlyTextsTest {
         JPanel panel = new JPanel();
         panel.add(readOnlyArea("x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH + 1)));
         panel.add(readOnlyArea("w"));
-        check("a word of 1001 characters does not hide the next component", "[long word] | w",
+        check("a word of 1001 characters does not hide the next component", "[long-word] | w",
                 SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void aLongWordMarkerAcrossTheCapGoesWhole() {
+        // 497 words "y" fill 994 characters; the marker that replaces the next word straddles
+        // character 1000, so the cut must drop it whole. A marker with a space in it was two words
+        // to the cut, which left "[long" at the end of the line.
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("y ".repeat(497) + "x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH + 1)));
+        check("a long-word marker that crosses character 1000 is dropped whole",
+                "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
     }
 
     private static void aWordOfExactlyTheCapIsKept() {

@@ -10,7 +10,7 @@
 ## Patch 1 — a Gateway dialog's text-pane message is logged (2026-12-06)
 
 - [x] Patch, tests, docs; pull request #1 carries the evidence (issues are disabled)
-- [x] Review of `f27eb95` fixed: user names masked as whole words in one pass, `[long word]`, the
+- [x] Review of `f27eb95` fixed: user names masked as whole words in one pass, `[long-word]`, the
       handler's name supplier tested, the runner refuses a test that would never run, `*.sh`
       checked out LF (`.gitattributes`); 41 checks in three classes
 - [ ] Independent review; green `build.yml`; merge

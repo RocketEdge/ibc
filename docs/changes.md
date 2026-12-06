@@ -14,7 +14,8 @@ Next step.
   folded to one space, the user names IBC was configured with (API and FIX) masked as
   `[USERNAME]` where they stand as whole words (one pass over one alternation of the names and
   their full upper- and lower-case forms, longest first, case ignored), a word over 1,000
-  characters shown as `[long word]`, never a text, password or formatted field, at most 1,000
+  characters shown as `[long-word]` (no space, so the cut drops it whole), never a text,
+  password or formatted field, at most 1,000
   characters cut before a word (never inside one, so no name or id is shown in part). A
   RuntimeException while reading the names or the dialog logs `Gateway dialog text: unreadable
   (<exception class>)` instead, because anything a window handler throws ends IBC

@@ -289,9 +289,11 @@ class SwingUtils {
 
     /**
      * What {@link #getReadOnlyTexts} shows in place of a word longer than
-     * {@link #READ_ONLY_TEXTS_MAX_LENGTH}.
+     * {@link #READ_ONLY_TEXTS_MAX_LENGTH}. It holds no space or control character, so the cut
+     * treats it as one word and drops it whole: a marker with a space in it left its first half,
+     * {@code [long}, at the end of a line it crossed the end of.
      */
-    static final String LONG_WORD = "[long word]";
+    static final String LONG_WORD = "[long-word]";
 
     /**
      * A run of white space or control characters. {@code (?U)} makes {@code \s} Unicode white
