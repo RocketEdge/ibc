@@ -17,8 +17,8 @@
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
 // Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getReadOnlyTexts and
-// its constants and helpers (cutAtWordBoundary, isSpaceOrControl, userNamePattern,
-// maskUserNames), used by GatewayDialogHandler.
+// its constants and helpers (cutAtWordBoundary, replaceLongWords, isSpaceOrControl,
+// userNamePattern, maskUserNames), used by GatewayDialogHandler.
 
 package ibcalpha.ibc;
 
@@ -288,6 +288,12 @@ class SwingUtils {
     static final String MASKED_USER_NAME = "[USERNAME]";
 
     /**
+     * What {@link #getReadOnlyTexts} shows in place of a word longer than
+     * {@link #READ_ONLY_TEXTS_MAX_LENGTH}.
+     */
+    static final String LONG_WORD = "[long word]";
+
+    /**
      * A run of white space or control characters. {@code (?U)} makes {@code \s} Unicode white
      * space (so U+0085, U+2028 and U+2029, which some log readers treat as line breaks, are
      * folded too) and {@code \p{Cntrl}} every control character; {@link #isSpaceOrControl}
@@ -316,8 +322,10 @@ class SwingUtils {
      * white space or control characters to one space and trims it, so the result is one log
      * line; replaces each user name that stands as a whole word, case ignored, by
      * {@link #MASKED_USER_NAME} (see {@link #userNamePattern}: a name glued to other letters or
-     * digits is not masked); leaves out empty texts; joins the rest with {@code " | "};
-     * returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before a word, never
+     * digits is not masked); replaces each word longer than
+     * {@link #READ_ONLY_TEXTS_MAX_LENGTH} by {@link #LONG_WORD}, so such a word never empties
+     * the line or hides the components after it; leaves out empty texts; joins the rest with
+     * {@code " | "}; returns at most {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, cut before a word, never
      * inside one (a cut user name or account id would escape the masking here and the
      * downstream redaction, which both recognise whole names only), and without a separator
      * left dangling by the cut. A component whose document throws or gives null is left out.
@@ -352,6 +360,8 @@ class SwingUtils {
                 continue;
             }
             content = maskUserNames(SPACE_OR_CONTROL_RUN.matcher(content).replaceAll(" ").trim(), userNamePattern);
+            // After masking, which can lengthen a word: a word longer than the line would empty it.
+            content = replaceLongWords(content);
             if (content.isEmpty()) continue;
             if (s.length() != 0) s.append(" | ");
             s.append(content);
@@ -381,6 +391,37 @@ class SwingUtils {
         int end = max;
         while (end > 0 && !isSpaceOrControl(text.charAt(end))) end--;
         return text.substring(0, end);
+    }
+
+    /**
+     * Returns {@code text} with every word longer than {@link #READ_ONLY_TEXTS_MAX_LENGTH}
+     * replaced by {@link #LONG_WORD}.
+     *
+     * <p>Contract: a word is a run of characters that are not spaces or control characters
+     * ({@link #isSpaceOrControl}); every other character, and every word of at most
+     * {@link #READ_ONLY_TEXTS_MAX_LENGTH} characters, is kept as it is. One pass, linear in the
+     * length of {@code text} (it runs on the event dispatch thread).
+     *
+     * <p>Why: the line is cut before a word, never inside one, so a word longer than the whole
+     * line could only be cut away, and the line with it: reading stopped at the cap, the cut
+     * emptied the line, and the components after the word (the message pane) were never logged.
+     * The fixed text keeps the rest of the line and shows none of the word (part of a word could
+     * be part of an identifier).
+     *
+     * @param text the text to scan; not null
+     * @return the text with its overlong words replaced
+     */
+    static String replaceLongWords(String text) {
+        StringBuilder replaced = new StringBuilder(text.length());
+        int wordStart = 0;
+        for (int i = 0; i <= text.length(); i++) {
+            if (i < text.length() && !isSpaceOrControl(text.charAt(i))) continue;
+            if (i - wordStart > READ_ONLY_TEXTS_MAX_LENGTH) replaced.append(LONG_WORD);
+            else replaced.append(text, wordStart, i);
+            if (i < text.length()) replaced.append(text.charAt(i));
+            wordStart = i + 1;
+        }
+        return replaced.toString();
     }
 
     /**

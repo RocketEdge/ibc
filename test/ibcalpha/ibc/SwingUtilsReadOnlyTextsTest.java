@@ -66,7 +66,9 @@ public final class SwingUtilsReadOnlyTextsTest {
         nonAsciiLettersAreMatchedInAnyCase();
         theResultIsCutAtAWordBoundaryWithin1000Characters();
         aCutAfterASeparatorDropsTheSeparator();
-        aSingleWordLongerThanTheCapIsLeftOut();
+        aWordLongerThanTheCapIsShownAsAFixedText();
+        aLongWordDoesNotHideLaterComponents();
+        aWordOfExactlyTheCapIsKept();
         aWordCutAtTheReadLimitIsLeftOut();
         aLongDocumentIsReadOnlyUpToTheLimit();
         aComponentThatCannotBeReadIsLeftOut();
@@ -304,11 +306,28 @@ public final class SwingUtilsReadOnlyTextsTest {
                 "y ".repeat(497).trim(), SwingUtils.getReadOnlyTexts(panel));
     }
 
-    private static void aSingleWordLongerThanTheCapIsLeftOut() {
+    private static void aWordLongerThanTheCapIsShownAsAFixedText() {
         JPanel panel = new JPanel();
-        panel.add(readOnlyArea("x".repeat(1500)));
-        check("a single word longer than 1000 characters is left out", "",
+        panel.add(readOnlyArea("before " + "x".repeat(1500) + " after"));
+        check("a word longer than 1000 characters is shown as [long word]",
+                "before [long word] after", SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void aLongWordDoesNotHideLaterComponents() {
+        // Before, the loop stopped at the cap and the final cut emptied the line, so the message
+        // pane after such a word was never read and nothing was logged.
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH + 1)));
+        panel.add(readOnlyArea("w"));
+        check("a word of 1001 characters does not hide the next component", "[long word] | w",
                 SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void aWordOfExactlyTheCapIsKept() {
+        JPanel panel = new JPanel();
+        panel.add(readOnlyArea("x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH)));
+        check("a word of exactly 1000 characters is kept",
+                "x".repeat(SwingUtils.READ_ONLY_TEXTS_MAX_LENGTH), SwingUtils.getReadOnlyTexts(panel));
     }
 
     private static void aWordCutAtTheReadLimitIsLeftOut() {
