@@ -111,10 +111,20 @@ public class GatewayDialogHandler implements WindowHandler {
     }
 
     /**
-     * Returns the user names IBC was configured with (API and FIX), for masking only. Throws when
-     * the login manager is not set, which {@link #dialogTextLine} turns into its fixed line.
+     * Returns the user names IBC was configured with, for masking only: the API user name, then
+     * the FIX user name, each as the login manager gives it (either may be null or empty).
+     *
+     * <p>Contract: reads them from {@link LoginManager#loginManager()} on every call, so a login
+     * manager set later is used. There always is one (a static initialiser sets a
+     * {@link DefaultLoginManager}, and {@code LoginManager.initialise} refuses null). It throws
+     * when the login manager cannot give the names: the default one reads them from IBC's settings
+     * and throws a {@link NullPointerException} while those are not yet initialised; another login
+     * manager may throw anything. {@link #dialogTextLine} turns any such RuntimeException into its
+     * fixed line. Package-private so the tests can pin which names the handler masks.
+     *
+     * @return the API user name and the FIX user name, in that order
      */
-    private static String[] configuredUserNames() {
+    static String[] configuredUserNames() {
         LoginManager loginManager = LoginManager.loginManager();
         return new String[] {loginManager.IBAPIUserName(), loginManager.FIXUserName()};
     }

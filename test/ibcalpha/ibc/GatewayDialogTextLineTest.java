@@ -6,6 +6,7 @@
 package ibcalpha.ibc;
 
 import java.awt.Component;
+import java.util.Arrays;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 
@@ -36,6 +37,8 @@ public final class GatewayDialogTextLineTest {
         aFailureWhileReadingTheDialogGivesAFixedLine();
         aFailureWhileReadingTheUserNamesGivesAFixedLineWithoutText();
         missingUserNamesStillGiveTheText();
+        theConfiguredUserNamesAreTheApiAndTheFixUserName();
+        unreadSettingsGiveTheFixedLineThroughTheHandlersSupplier();
         if (failures > 0) {
             System.out.println(failures + " check(s) failed");
             System.exit(1);
@@ -92,7 +95,7 @@ public final class GatewayDialogTextLineTest {
                 "Gateway dialog text: unreadable (java.lang.NullPointerException)",
                 GatewayDialogHandler.dialogTextLine(panelWithText("Session of synthuser2026 ended"),
                         () -> {
-                            throw new NullPointerException("no login manager");
+                            throw new NullPointerException("settings not read yet");
                         }));
     }
 
@@ -101,5 +104,35 @@ public final class GatewayDialogTextLineTest {
                 "Gateway dialog text: Connection to server failed",
                 GatewayDialogHandler.dialogTextLine(panelWithText("Connection to server failed"),
                         () -> null));
+    }
+
+    /**
+     * The handler masks the names {@code configuredUserNames} gives, so a name it left out would
+     * reach the log unmasked: pin both, from a login manager holding synthetic names (the
+     * four-argument constructor takes FIX user name, FIX password, API user name, API password
+     * and reads no settings). The default login manager is restored afterwards.
+     */
+    private static void theConfiguredUserNamesAreTheApiAndTheFixUserName() {
+        LoginManager.initialise(new DefaultLoginManager("fixsynth2026", "x", "apisynth2026", "y"));
+        try {
+            check("the configured user names are the API and the FIX user name",
+                    "[apisynth2026, fixsynth2026]",
+                    Arrays.toString(GatewayDialogHandler.configuredUserNames()));
+        } finally {
+            LoginManager.setDefault();
+        }
+    }
+
+    /**
+     * The realistic failure of the handler's own name supplier: the default login manager reads
+     * IBC's settings, and before IBC has read them {@code Settings.settings()} is null (no test
+     * here initialises it). The line must then be the fixed one, never the unmasked text.
+     */
+    private static void unreadSettingsGiveTheFixedLineThroughTheHandlersSupplier() {
+        LoginManager.setDefault();
+        check("unread settings give the fixed line through the handler's own name supplier",
+                "Gateway dialog text: unreadable (java.lang.NullPointerException)",
+                GatewayDialogHandler.dialogTextLine(panelWithText("Session of synthuser2026 ended"),
+                        GatewayDialogHandler::configuredUserNames));
     }
 }
