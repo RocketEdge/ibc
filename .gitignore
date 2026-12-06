@@ -8,5 +8,7 @@ makedocs/*/*.log
 makedocs/*/*.tex
 .*
 
-# RocketEdge fork: the upstream ".*" pattern above would hide the CI and ownership files.
+# RocketEdge fork: the upstream ".*" pattern above would hide the CI and ownership files and
+# the line-ending attributes.
 !.github/
+!.gitattributes

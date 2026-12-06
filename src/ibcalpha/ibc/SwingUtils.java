@@ -16,6 +16,10 @@
 // You should have received a copy of the GNU General Public License
 // along with IBC.  If not, see <http://www.gnu.org/licenses/>.
 
+// Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getMessageTexts and
+// its constants and helpers (cutAtWordBoundary, replaceLongWords, isSpaceOrControl,
+// userNamePattern, maskUserNames, isWordCodePointBefore), used by GatewayDialogHandler.
+
 package ibcalpha.ibc;
 
 import java.awt.Component;
@@ -24,11 +28,21 @@ import java.awt.Window;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.swing.ComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -46,6 +60,8 @@ import javax.swing.JToggleButton;
 import javax.swing.JTree;
 import javax.swing.ListModel;
 import javax.swing.MenuElement;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Document;
 import javax.swing.text.JTextComponent;
 import javax.swing.tree.TreeModel;
 
@@ -257,6 +273,306 @@ class SwingUtils {
             }
         }
         return s;
+    }
+
+    /** The longest text {@link #getMessageTexts} returns, in characters. */
+    static final int MESSAGE_TEXTS_MAX_LENGTH = 1000;
+
+    /**
+     * The most characters {@link #getMessageTexts} reads from one component's document: the
+     * read runs on the event dispatch thread, so a huge document must not stall the Gateway.
+     */
+    static final int MESSAGE_TEXT_READ_LIMIT = 8192;
+
+    /** What {@link #getMessageTexts} shows in place of a configured user name. */
+    static final String MASKED_USER_NAME = "[USERNAME]";
+
+    /**
+     * What {@link #getMessageTexts} shows in place of a word longer than
+     * {@link #MESSAGE_TEXTS_MAX_LENGTH}. It holds no space or control character, so the cut
+     * treats it as one word and drops it whole: a marker with a space in it left its first half,
+     * {@code [long}, at the end of a line it crossed the end of.
+     */
+    static final String LONG_WORD = "[long-word]";
+
+    /**
+     * A run of white space or control characters. {@code (?U)} makes {@code \s} Unicode white
+     * space (so U+0085, U+2028 and U+2029, which some log readers treat as line breaks, are
+     * folded too) and {@code \p{Cntrl}} every control character; {@link #isSpaceOrControl}
+     * accepts the same characters one at a time (package-private so a test can prove that on
+     * every BMP character).
+     */
+    static final Pattern SPACE_OR_CONTROL_RUN = Pattern.compile("(?U)[\\s\\p{Cntrl}]+");
+
+    /**
+     * Returns the text a dialog shows in its text components that are there to be read (every
+     * non-editable one and every editor pane, never a field), as one line, with the given user
+     * names masked.
+     *
+     * <p>RocketEdge addition (2026-12-06): on 2026-12-06 IB Gateway 10.50.1j showed
+     * "Connection to server failed: The security tokens ... have expired" in a "Gateway" dialog
+     * whose only labels were its header and an empty one, so {@link #getLabelTexts} cannot see
+     * that message. A third party's static inspection of 10.50.1e found it in a non-editable
+     * {@link JTextPane} with an HTML editor kit; which component 10.50.1j uses, and whether it is
+     * editable, has not been observed, so editor panes are read editable or not.
+     * GatewayDialogHandler logs this text beside the labels.
+     *
+     * <p>Contract: walks the container's components in the order of
+     * {@link ComponentIterator}; takes every {@link JTextComponent} that is not a
+     * {@link JTextField} (so never a {@link JPasswordField} or a formatted field, editable or
+     * not, whatever it holds: those hold what a person types) and is either not editable or a
+     * {@link JEditorPane} (a message pane is there to be read; whether the Gateway marks its pane
+     * editable is not established); reads at most
+     * {@link #MESSAGE_TEXT_READ_LIMIT} characters of its document's text, plus one to tell
+     * whether the limit cuts a word (plain text: an HTML document's markup is not part of it),
+     * and drops a word the limit cuts; folds each run of
+     * white space or control characters to one space and trims it, so the result is one log
+     * line; replaces each user name that stands as a whole word, case ignored, by
+     * {@link #MASKED_USER_NAME} (see {@link #userNamePattern}: a name glued to other letters or
+     * digits is not masked); replaces each word longer than
+     * {@link #MESSAGE_TEXTS_MAX_LENGTH} by {@link #LONG_WORD}, so such a word never empties
+     * the line or hides the components after it; leaves out empty texts; joins the rest with
+     * {@code " | "}; returns at most {@link #MESSAGE_TEXTS_MAX_LENGTH} characters, cut before
+     * a word, never inside one (a cut user name or account id would escape the masking here and
+     * the downstream redaction, which both recognise whole names only), and without a separator
+     * left dangling by the cut. A component whose document throws or gives null is left out.
+     * Never returns null.
+     *
+     * <p>Call it on the event dispatch thread, like every other reader of Swing components in
+     * IBC (window handlers run there). It throws what {@link ComponentIterator} throws while
+     * walking (for example a container that fails to list its components) and what a text
+     * component's {@code isEditable} throws (it is called before the per-component catch, which
+     * covers only reading the document); the caller decides what to log then
+     * (GatewayDialogHandler.dialogTextLine logs a fixed {@code unreadable} line for any
+     * RuntimeException).
+     *
+     * @param container the window or panel to read; never null (ComponentIterator ends IBC on a
+     *     null container)
+     * @param userNames the user names to mask, folded like the text; null, null elements and
+     *     names of white space or control characters only are ignored
+     * @return the joined texts, or an empty string when there are none
+     */
+    static String getMessageTexts(Container container, String... userNames) {
+        Pattern userNamePattern = userNamePattern(userNames);
+        ComponentIterator iter = new ComponentIterator(container);
+        StringBuilder s = new StringBuilder();
+        // One character past the cap is enough to tell whether the cap falls inside a word.
+        while (iter.hasNext() && s.length() <= MESSAGE_TEXTS_MAX_LENGTH) {
+            Component component = iter.next();
+            if (!(component instanceof JTextComponent) || component instanceof JTextField) continue;
+            JTextComponent textComponent = (JTextComponent) component;
+            if (textComponent.isEditable() && !(textComponent instanceof JEditorPane)) continue;
+            String content;
+            try {
+                Document document = textComponent.getDocument();
+                int readLength = Math.min(document.getLength(), MESSAGE_TEXT_READ_LIMIT + 1);
+                content = cutAtWordBoundary(document.getText(0, readLength), MESSAGE_TEXT_READ_LIMIT);
+            } catch (BadLocationException | RuntimeException e) {
+                continue;
+            }
+            content = maskUserNames(SPACE_OR_CONTROL_RUN.matcher(content).replaceAll(" ").trim(), userNamePattern);
+            // After masking, which can lengthen a word: a word longer than the line would empty it.
+            content = replaceLongWords(content);
+            if (content.isEmpty()) continue;
+            if (s.length() != 0) s.append(" | ");
+            s.append(content);
+        }
+        String line = cutAtWordBoundary(s.toString(), MESSAGE_TEXTS_MAX_LENGTH).trim();
+        // A cut right after a separator leaves it dangling at the end.
+        if (line.length() < s.length() && line.endsWith(" |")) line = line.substring(0, line.length() - 2);
+        return line;
+    }
+
+    /**
+     * Returns at most {@code max} characters of {@code text}, never part of a word.
+     *
+     * <p>Contract: returns {@code text} unchanged when it is not longer than {@code max};
+     * otherwise moves the cut back from index {@code max} to the nearest space or control
+     * character at or before it, so the word that index {@code max} falls in is dropped whole
+     * (a cut on a space keeps every word before it). Returns an empty string when no such
+     * character exists. Never splits a surrogate pair, because it cuts only before a space or a
+     * control character.
+     *
+     * @param text the text to cut; not null
+     * @param max the most characters to keep; not negative
+     * @return the cut text
+     */
+    static String cutAtWordBoundary(String text, int max) {
+        if (text.length() <= max) return text;
+        int end = max;
+        while (end > 0 && !isSpaceOrControl(text.charAt(end))) end--;
+        return text.substring(0, end);
+    }
+
+    /**
+     * Returns {@code text} with every word longer than {@link #MESSAGE_TEXTS_MAX_LENGTH}
+     * replaced by {@link #LONG_WORD}.
+     *
+     * <p>Contract: a word is a run of characters that are not spaces or control characters
+     * ({@link #isSpaceOrControl}); every other character, and every word of at most
+     * {@link #MESSAGE_TEXTS_MAX_LENGTH} characters, is kept as it is. One pass, linear in the
+     * length of {@code text} (it runs on the event dispatch thread).
+     *
+     * <p>Why: the line is cut before a word, never inside one, so a word longer than the whole
+     * line could only be cut away, and the line with it: reading stopped at the cap, the cut
+     * emptied the line, and the components after the word (the message pane) were never logged.
+     * The fixed text keeps the rest of the line and shows none of the word (part of a word could
+     * be part of an identifier).
+     *
+     * @param text the text to scan; not null
+     * @return the text with its overlong words replaced
+     */
+    static String replaceLongWords(String text) {
+        StringBuilder replaced = new StringBuilder(text.length());
+        int wordStart = 0;
+        for (int i = 0; i <= text.length(); i++) {
+            if (i < text.length() && !isSpaceOrControl(text.charAt(i))) continue;
+            if (i - wordStart > MESSAGE_TEXTS_MAX_LENGTH) replaced.append(LONG_WORD);
+            else replaced.append(text, wordStart, i);
+            if (i < text.length()) replaced.append(text.charAt(i));
+            wordStart = i + 1;
+        }
+        return replaced.toString();
+    }
+
+    /**
+     * Tells whether {@code c} is one of the characters {@link #SPACE_OR_CONTROL_RUN} folds:
+     * Unicode white space (Java white space, space separators, line and paragraph separators)
+     * or a control character (U+0000 to U+001F, U+007F to U+009F). The cut and the long-word
+     * scan use it, so they part words exactly where the folding puts a space.
+     *
+     * @param c the character to judge
+     * @return true when the folding would turn {@code c} into (part of) one space
+     */
+    static boolean isSpaceOrControl(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c);
+    }
+
+    /**
+     * A character that joins a user name to a longer word: a letter or a digit of any script, or
+     * the underscore. In java.util.regex {@code \p{L}} and {@code \p{N}} are Unicode categories
+     * whatever the flags, so no flag is needed for other scripts.
+     */
+    private static final String WORD_CHARACTER = "[\\p{L}\\p{N}_]";
+
+    /** {@link #WORD_CHARACTER} on its own, to judge the one code point before a match. */
+    private static final Pattern WORD_CODE_POINT = Pattern.compile(WORD_CHARACTER);
+
+    /**
+     * Returns the pattern that finds the given user names as whole words, or null when there is
+     * no name to mask.
+     *
+     * <p>Contract: folds each name exactly like the text (every run of white space or control
+     * characters, {@link #SPACE_OR_CONTROL_RUN}, becomes one space, then trims it), so a name
+     * with a no-break space at its end or a tab inside still matches the folded text; ignores
+     * null, null elements and names that fold to nothing. The pattern is
+     * one alternation, so a match is replaced once and the replacement is never searched again (a
+     * name such as {@code username} never turns {@code [USERNAME]} into {@code [[USERNAME]]}).
+     * Its alternatives are each name, its {@code toUpperCase(Locale.ROOT)} and its
+     * {@code toLowerCase(Locale.ROOT)} form, every one quoted (a name is literal text, never a
+     * regular expression), longest first (of two names that start alike, such as {@code synth}
+     * and {@code synth-2026}, the longer is masked whole and leaves no tail). Matching ignores
+     * case, Unicode case too, one character at a time; the full upper- and lower-case forms add
+     * what that cannot match, because they change a name's length (U+00DF upper-cases to
+     * {@code SS}). A name is masked only as a whole word: neither directly preceded nor directly
+     * followed by a {@link #WORD_CHARACTER letter, digit or underscore}, judged by code point on
+     * both sides. The pattern checks the side after a name (a lookahead, which reads code
+     * points); {@link #maskUserNames} checks the side before it, because a lookbehind reads one
+     * UTF-16 unit. Use the pattern only through {@link #maskUserNames}.
+     *
+     * <p>Why whole words: a short name masked inside a longer word mutilated IBKR's own words
+     * (a name {@code ken} turned "security tokens" into "security to[USERNAME]s"), and the
+     * supervisor that matches the expiry phrase then missed every expiry. The accepted cost: a
+     * name glued to other letters or digits (for example {@code synthuser2026x}) is not masked,
+     * and a name that equals a word of a phrase masks that word there.
+     *
+     * @param userNames the user names to mask; may be null
+     * @return the pattern, or null when no name is left to mask
+     */
+    static Pattern userNamePattern(String... userNames) {
+        if (userNames == null) return null;
+        Set<String> forms = new LinkedHashSet<>();
+        for (String userName : userNames) {
+            if (userName == null) continue;
+            // Folded and trimmed like the text it is matched against, or it never meets it.
+            String name = SPACE_OR_CONTROL_RUN.matcher(userName).replaceAll(" ").trim();
+            if (name.isEmpty()) continue;
+            forms.add(name);
+            forms.add(name.toUpperCase(Locale.ROOT));
+            forms.add(name.toLowerCase(Locale.ROOT));
+        }
+        if (forms.isEmpty()) return null;
+        List<String> longestFirst = new ArrayList<>(forms);
+        longestFirst.sort(Comparator.comparingInt(String::length).reversed());
+        StringJoiner alternatives = new StringJoiner("|");
+        for (String form : longestFirst) alternatives.add(Pattern.quote(form));
+        return Pattern.compile("(?:" + alternatives + ")(?!" + WORD_CHARACTER + ")",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /**
+     * Replaces every non-empty match of {@code userNames} in {@code text} that no word character
+     * directly precedes by {@link #MASKED_USER_NAME}, in one pass.
+     *
+     * <p>Contract: the pattern ({@link #userNamePattern}) already refuses a name directly followed
+     * by a {@link #WORD_CHARACTER}; this method refuses a match directly preceded by one, judged by
+     * code point ({@link #isWordCodePointBefore}), and then looks for a name from the next code
+     * point on, which is what a failed lookbehind at that position would do. An empty match masks
+     * nothing and is skipped the same way, from the next code point; one at the end of the text
+     * ends the search. Every pass of the loop therefore moves on by at least one code point, so it
+     * ends for any pattern. The text between matches is copied unchanged and a mask is never
+     * searched again.
+     *
+     * <p>Why not a lookbehind in the pattern: java.util.regex steps a lookbehind back one UTF-16
+     * unit unless the pattern itself holds a character outside the BMP, so it saw only the low
+     * surrogate of a letter such as U+1D400 before a name and masked a name glued to it, while
+     * the lookahead, which reads code points, left the same name glued after it alone.
+     *
+     * <p>Why empty matches are skipped although {@link #userNamePattern} never builds a pattern
+     * that can match empty text: fail safe. {@code find} returns an empty match at the same index
+     * again and again, so masking it looped until the masks filled the heap; this runs on the
+     * event dispatch thread, where a hang would stall IBC's handling of every later window.
+     *
+     * @param text the text to mask; not null
+     * @param userNames the pattern from {@link #userNamePattern}; null masks nothing
+     * @return the masked text
+     */
+    static String maskUserNames(String text, Pattern userNames) {
+        if (userNames == null) return text;
+        Matcher matcher = userNames.matcher(text);
+        StringBuilder masked = new StringBuilder(text.length());
+        int copied = 0;
+        int from = 0;
+        while (matcher.find(from)) {
+            int start = matcher.start();
+            if (matcher.end() == start || isWordCodePointBefore(text, start)) {
+                if (start == text.length()) break;
+                from = start + Character.charCount(text.codePointAt(start));
+                continue;
+            }
+            masked.append(text, copied, start).append(MASKED_USER_NAME);
+            copied = matcher.end();
+            from = copied;
+        }
+        return masked.append(text, copied, text.length()).toString();
+    }
+
+    /**
+     * Tells whether the code point that ends just before {@code index} is a
+     * {@link #WORD_CHARACTER} (a letter or digit of any script, or the underscore).
+     *
+     * <p>Contract: false at the start of the text; reads a whole surrogate pair as one code point
+     * (an unpaired surrogate as itself, which is no word character). Uses the same character class
+     * as the pattern's lookahead, so both sides of a name follow one definition.
+     *
+     * @param text the text; not null
+     * @param index a position in {@code text}, from 0 to its length
+     * @return true when a word character directly precedes {@code index}
+     */
+    static boolean isWordCodePointBefore(String text, int index) {
+        if (index == 0) return false;
+        int codePoint = text.codePointBefore(index);
+        return WORD_CODE_POINT.matcher(text).region(index - Character.charCount(codePoint), index).matches();
     }
 
     static String getTexts(Container container) {

@@ -50,6 +50,9 @@ jobs:
       - name: Build with the release version baked into IbcVersionInfo
         if: steps.exists.outputs.skip == 'false'
         run: ant -noinput -buildfile build.xml -Dver="$GITHUB_REF_NAME" clean dist
+      - name: Unit tests (headless, plain Java; test/ is not shipped)
+        if: steps.exists.outputs.skip == 'false'
+        run: bash test/run-tests.sh "$IBC_BIN"
       - name: Checksums
         if: steps.exists.outputs.skip == 'false'
         run: |
