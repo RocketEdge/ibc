@@ -63,6 +63,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         overlappingNamesLeaveNoTailInEitherOrder();
         theLongerOfTwoNamesThatStartAlikeWinsWhole();
         theMaskIsNeverMaskedAgain();
+        theWordBoundaryIsJudgedByCodePointOnBothSides();
         aNameIsFoldedLikeTheText();
         aNamesFullUpperCaseFormIsMasked();
         aNamesFullLowerCaseFormIsMasked();
@@ -266,6 +267,21 @@ public final class SwingUtilsReadOnlyTextsTest {
         check("the mask is never masked again (username, user)",
                 "[USERNAME], [USERNAME] and [USERNAME]",
                 maskedText("user, username and Username", "username", "user"));
+    }
+
+    private static void theWordBoundaryIsJudgedByCodePointOnBothSides() {
+        // U+1D400 (a letter) and U+1D7CE (a digit) lie outside the BMP: two UTF-16 units each. A
+        // name directly after or before one is glued to a word, on both sides alike; one unit at a
+        // time, the unit before a name is a low surrogate, which is neither letter nor digit.
+        String letter = new String(Character.toChars(0x1D400));
+        String digit = new String(Character.toChars(0x1D7CE));
+        String glued = letter + "synth9 synth9" + letter + " " + digit + "synth9 synth9" + digit;
+        check("a letter or digit outside the BMP joins a name to a word on either side", glued,
+                maskedText(glued, "synth9"));
+        // U+1F600 (an emoji) is neither: it parts a name from a word like punctuation does.
+        String emoji = new String(Character.toChars(0x1F600));
+        check("a symbol outside the BMP parts a name from a word on either side",
+                emoji + "[USERNAME] [USERNAME]" + emoji, maskedText(emoji + "synth9 synth9" + emoji, "synth9"));
     }
 
     private static void aNameIsFoldedLikeTheText() {

@@ -18,7 +18,7 @@
 
 // Modified by RocketEdge on 2026-12-06 (GPL section 5(a) notice): added getReadOnlyTexts and
 // its constants and helpers (cutAtWordBoundary, replaceLongWords, isSpaceOrControl,
-// userNamePattern, maskUserNames), used by GatewayDialogHandler.
+// userNamePattern, maskUserNames, isWordCodePointBefore), used by GatewayDialogHandler.
 
 package ibcalpha.ibc;
 
@@ -451,6 +451,9 @@ class SwingUtils {
      */
     private static final String WORD_CHARACTER = "[\\p{L}\\p{N}_]";
 
+    /** {@link #WORD_CHARACTER} on its own, to judge the one code point before a match. */
+    private static final Pattern WORD_CODE_POINT = Pattern.compile(WORD_CHARACTER);
+
     /**
      * Returns the pattern that finds the given user names as whole words, or null when there is
      * no name to mask.
@@ -467,8 +470,11 @@ class SwingUtils {
      * and {@code synth-2026}, the longer is masked whole and leaves no tail). Matching ignores
      * case, Unicode case too, one character at a time; the full upper- and lower-case forms add
      * what that cannot match, because they change a name's length (U+00DF upper-cases to
-     * {@code SS}). A name matches only as a whole word: neither directly preceded nor directly
-     * followed by a {@link #WORD_CHARACTER letter, digit or underscore}.
+     * {@code SS}). A name is masked only as a whole word: neither directly preceded nor directly
+     * followed by a {@link #WORD_CHARACTER letter, digit or underscore}, judged by code point on
+     * both sides. The pattern checks the side after a name (a lookahead, which reads code
+     * points); {@link #maskUserNames} checks the side before it, because a lookbehind reads one
+     * UTF-16 unit. Use the pattern only through {@link #maskUserNames}.
      *
      * <p>Why whole words: a short name masked inside a longer word mutilated IBKR's own words
      * (a name {@code ken} turned "security tokens" into "security to[USERNAME]s"), and the
@@ -496,13 +502,24 @@ class SwingUtils {
         longestFirst.sort(Comparator.comparingInt(String::length).reversed());
         StringJoiner alternatives = new StringJoiner("|");
         for (String form : longestFirst) alternatives.add(Pattern.quote(form));
-        return Pattern.compile("(?<!" + WORD_CHARACTER + ")(?:" + alternatives + ")(?!" + WORD_CHARACTER + ")",
+        return Pattern.compile("(?:" + alternatives + ")(?!" + WORD_CHARACTER + ")",
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     /**
-     * Replaces every match of {@code userNames} in {@code text} by {@link #MASKED_USER_NAME}, in
-     * one pass.
+     * Replaces every match of {@code userNames} in {@code text} that no word character directly
+     * precedes by {@link #MASKED_USER_NAME}, in one pass.
+     *
+     * <p>Contract: the pattern ({@link #userNamePattern}) already refuses a name directly followed
+     * by a {@link #WORD_CHARACTER}; this method refuses a match directly preceded by one, judged by
+     * code point ({@link #isWordCodePointBefore}), and then looks for a name from the next code
+     * point on, which is what a failed lookbehind at that position would do. The text between
+     * matches is copied unchanged and a mask is never searched again.
+     *
+     * <p>Why not a lookbehind in the pattern: java.util.regex steps a lookbehind back one UTF-16
+     * unit unless the pattern itself holds a character outside the BMP, so it saw only the low
+     * surrogate of a letter such as U+1D400 before a name and masked a name glued to it, while
+     * the lookahead, which reads code points, left the same name glued after it alone.
      *
      * @param text the text to mask; not null
      * @param userNames the pattern from {@link #userNamePattern}; null masks nothing
@@ -510,7 +527,39 @@ class SwingUtils {
      */
     static String maskUserNames(String text, Pattern userNames) {
         if (userNames == null) return text;
-        return userNames.matcher(text).replaceAll(Matcher.quoteReplacement(MASKED_USER_NAME));
+        Matcher matcher = userNames.matcher(text);
+        StringBuilder masked = new StringBuilder(text.length());
+        int copied = 0;
+        int from = 0;
+        while (matcher.find(from)) {
+            int start = matcher.start();
+            if (isWordCodePointBefore(text, start)) {
+                from = start + Character.charCount(text.codePointAt(start));
+                continue;
+            }
+            masked.append(text, copied, start).append(MASKED_USER_NAME);
+            copied = matcher.end();
+            from = copied;
+        }
+        return masked.append(text, copied, text.length()).toString();
+    }
+
+    /**
+     * Tells whether the code point that ends just before {@code index} is a
+     * {@link #WORD_CHARACTER} (a letter or digit of any script, or the underscore).
+     *
+     * <p>Contract: false at the start of the text; reads a whole surrogate pair as one code point
+     * (an unpaired surrogate as itself, which is no word character). Uses the same character class
+     * as the pattern's lookahead, so both sides of a name follow one definition.
+     *
+     * @param text the text; not null
+     * @param index a position in {@code text}, from 0 to its length
+     * @return true when a word character directly precedes {@code index}
+     */
+    static boolean isWordCodePointBefore(String text, int index) {
+        if (index == 0) return false;
+        int codePoint = text.codePointBefore(index);
+        return WORD_CODE_POINT.matcher(text).region(index - Character.charCount(codePoint), index).matches();
     }
 
     static String getTexts(Container container) {
