@@ -1,0 +1,6 @@
+# RocketEdge fork: shell scripts run under bash on Linux (CI, the BrokerSRE gateway image, the
+# test runner) and must check out with LF endings everywhere, also on a Windows host with
+# core.autocrlf=true, where a CRLF copy makes bash fail ("set: pipefail: invalid option name").
+# Only *.sh is listed, so no other file's line endings change (upstream keeps .bat, .ini and some
+# .java files CRLF in the repository). Every *.sh is already LF in the index.
+*.sh text eol=lf
