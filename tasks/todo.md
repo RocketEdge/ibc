@@ -17,6 +17,9 @@
       whole), names are folded like the text, the boundary before a name is judged by code
       point, the docs state what is known of the message pane (not its editability), no field
       is ever read; 48 checks in three classes
+- [x] Follow-up on `7bf51ac`: `maskUserNames` skips an empty match (fail safe: it looped until
+      out of memory), blank names pinned by `userNamePattern`'s contract, the probe's two
+      accepted gaps recorded (L06, L07); 55 checks in three classes
 - [ ] Independent review; green `build.yml`; merge
 - [ ] Paper-gateway verification: the BrokerSRE paper soak logs in with this branch's `IBC.jar`.
       `handleWindow`'s own wiring needs a real window, so no headless test covers it (mutants W1,

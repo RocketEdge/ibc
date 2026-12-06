@@ -14,7 +14,8 @@ Next step.
   folded to one space, the user names IBC was configured with (API and FIX), folded the same
   way, masked as `[USERNAME]` where they stand as whole words (one pass over one alternation
   of the names and their full upper- and lower-case forms, longest first, case ignored, the
-  character on each side judged by code point), a word over 1,000 characters shown as
+  character on each side judged by code point; an empty match masks nothing and is stepped
+  over, so the masking loop ends for any pattern), a word over 1,000 characters shown as
   `[long-word]` (no space, so the cut keeps or drops it whole), never a text, password or
   formatted field (editable or not, whatever it holds), at most 1,000
   characters cut before a word (never inside one, so no name or id is shown in part). A
@@ -24,13 +25,14 @@ Next step.
   tests (`test/`, not shipped) run through `test/run-tests.sh` in `build.yml` and
   `release.yml`; the runner stops with exit status 2 when a test file is not named
   `*Test.java` or there is none. `.gitattributes` checks every `*.sh` out with LF endings.
-- **Result:** 48 checks in three test classes pass (39 helper, 7 handler line, 2 runner). 48
-  of 50 mutants each fail a check (each exclusion, fields editable or not, the read limit, each
+- **Result:** 55 checks in three test classes pass (46 helper, 7 handler line, 2 runner). 51
+  of 53 mutants each fail a check (each exclusion, fields editable or not, the read limit, each
   cut, the separator rules, the empty-text skip, the folding and its agreement with the word
-  scan, the masking: names folded like the text, whole words, each boundary judged by code
-  point and its character class, longest first, both case forms, Unicode case, one pass; the
-  long word, its bound and its marker; both catches, the failure line, both configured names,
-  both runner refusals). The two that survive (W1: `handleWindow` passes no names; W3: it logs
+  scan, the masking: names folded like the text, blank names left out, whole words, each
+  boundary judged by code point and its character class, longest first, both case forms,
+  Unicode case, one pass, the empty-match skip, its step and its end; the long word, its bound
+  and its marker; both catches, the failure line, both configured names, both runner
+  refusals). The two that survive (W1: `handleWindow` passes no names; W3: it logs
   no line) change `handleWindow`, which needs a real window that a headless test cannot
   create. The review's seeded fuzz oracle finds no mismatch in 20,000 inputs (14 on
   `efbe955`). Unverified on a real dialog until the next weekly expiry.
@@ -63,6 +65,17 @@ Next step.
   UTF-16 unit unless the pattern holds a supplementary character, so a name glued after
   U+1D400 was masked while one glued before it was not; and the docs called the Gateway's
   message pane read-only, which a third party read from 10.50.1e and no one here observed.
+  A mutant that let a blank name through showed that `maskUserNames` never ended on an empty
+  match: `find` returns it at the same index again, and each pass appended a mask until the
+  `StringBuilder` overflowed (a check with an empty pattern died with an OutOfMemoryError
+  after 16 s). `userNamePattern` never builds such a pattern, but the loop runs on the event
+  dispatch thread, where a hang would stall IBC's window handling, so an empty match is now
+  skipped like a name glued to a word before it. With that skip an empty alternative masks
+  nothing, so the masked text no longer showed whether a blank name was left out (both
+  blank-name mutants survived): a check now asserts `userNamePattern`'s own contract (no
+  pattern for names that fold to nothing). The probe's two remaining findings are accepted
+  and recorded: no Unicode normalisation of names (L06) and a component's own trailing ` |`
+  dropped by the cut (L07).
 - **Next step:** paper-gateway verification (the BrokerSRE paper soak logs in with the patched
   IBC), then tag `3.24.2-rocketedge.2`; the first real expiry afterwards confirms the line.
   `handleWindow`'s own wiring (the names it passes, the line it logs) has no headless test: the
