@@ -305,20 +305,24 @@ class SwingUtils {
     static final Pattern SPACE_OR_CONTROL_RUN = Pattern.compile("(?U)[\\s\\p{Cntrl}]+");
 
     /**
-     * Returns the text a dialog shows in its read-only text components, as one line, with the
-     * given user names masked.
+     * Returns the text a dialog shows in its text components that are there to be read (every
+     * non-editable one and every editor pane, never a field), as one line, with the given user
+     * names masked.
      *
-     * <p>RocketEdge addition (2026-12-06): IB Gateway 10.50 shows some messages of its
-     * "Gateway" dialogs (for example "Connection to server failed: The security tokens ... have
-     * expired") in a read-only text pane with an HTML editor kit, not in a label, so
-     * {@link #getLabelTexts} cannot see them. GatewayDialogHandler logs this text beside the
-     * labels.
+     * <p>RocketEdge addition (2026-12-06): on 2026-12-06 IB Gateway 10.50.1j showed
+     * "Connection to server failed: The security tokens ... have expired" in a "Gateway" dialog
+     * whose only labels were its header and an empty one, so {@link #getLabelTexts} cannot see
+     * that message. A third party's static inspection of 10.50.1e found it in a non-editable
+     * {@link JTextPane} with an HTML editor kit; which component 10.50.1j uses, and whether it is
+     * editable, has not been observed, so editor panes are read editable or not.
+     * GatewayDialogHandler logs this text beside the labels.
      *
      * <p>Contract: walks the container's components in the order of
      * {@link ComponentIterator}; takes every {@link JTextComponent} that is not a
-     * {@link JTextField} (so never a {@link JPasswordField} or a formatted field: those hold what
-     * a person types) and is either not editable or a {@link JEditorPane} (a message pane is
-     * meant to be read; whether the Gateway marks it editable is not established); reads at most
+     * {@link JTextField} (so never a {@link JPasswordField} or a formatted field, editable or
+     * not, whatever it holds: those hold what a person types) and is either not editable or a
+     * {@link JEditorPane} (a message pane is there to be read; whether the Gateway marks its pane
+     * editable is not established); reads at most
      * {@link #READ_ONLY_TEXT_READ_LIMIT} characters of its document's text, plus one to tell
      * whether the limit cuts a word (plain text: an HTML document's markup is not part of it),
      * and drops a word the limit cuts; folds each run of

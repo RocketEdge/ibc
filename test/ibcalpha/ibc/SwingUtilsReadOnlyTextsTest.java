@@ -22,11 +22,14 @@ import javax.swing.text.html.HTMLEditorKit;
  * with status 1 when any check fails. Only lightweight Swing components are created, inside a
  * {@link JPanel}, so it runs with {@code -Djava.awt.headless=true} and without a display.
  *
- * <p>Why these cases: Gateway 10.50 shows "Connection to server failed: The security tokens
- * ... have expired" in a read-only {@code JTextPane} with an HTML editor kit inside a
- * {@code JOptionPane}; IBC 3.24.2 read labels only and logged nothing of it. The helper must
- * return that text as one plain line, must never return what a person types (a text field, a
- * password field, an editable text area), must mask a configured user name wherever it stands as
+ * <p>Why these cases: on 2026-12-06 Gateway 10.50.1j showed "Connection to server failed: The
+ * security tokens ... have expired" in a dialog whose only labels were its header and an empty
+ * one, and IBC 3.24.2, which reads labels only, logged nothing of it. A third party's static
+ * inspection of 10.50.1e found the message in a non-editable {@code JTextPane} with an HTML
+ * editor kit; the component 10.50.1j uses and its editability have not been observed, so editor
+ * panes are read editable or not. The helper must return that text as one plain line, must
+ * never return what a person types (a text, password or formatted field, editable or not,
+ * whatever it holds; an editable text area), must mask a configured user name wherever it stands as
  * a whole word while leaving IBKR's own words intact (the BrokerSRE supervisor matches the expiry
  * phrase), must never show a word cut in part (a cut username or account id would leak past the
  * masking and past the downstream redaction, which recognises whole identifiers only), and must
@@ -50,6 +53,7 @@ public final class SwingUtilsReadOnlyTextsTest {
         htmlTextPaneGivesItsPlainTextOnOneLine();
         editableTextAreasAreLeftOutButEditorPanesAreRead();
         textPasswordAndFormattedFieldsAreLeftOut();
+        fieldsAreNeverReadEditableOrNotWhateverTheyHold();
         labelsAreLeftOut();
         severalComponentsAreJoinedInOrder();
         emptyTextsAreLeftOut();
@@ -150,6 +154,25 @@ public final class SwingUtilsReadOnlyTextsTest {
         panel.add(formatted);
         check("text, password and formatted fields are left out, even read-only", "",
                 SwingUtils.getReadOnlyTexts(panel));
+    }
+
+    private static void fieldsAreNeverReadEditableOrNotWhateverTheyHold() {
+        // A field holds what a person types (a user name, a password): never logged, editable or
+        // not, even when it holds the very phrase the BrokerSRE supervisor looks for.
+        JPanel panel = new JPanel();
+        for (boolean editable : new boolean[] {true, false}) {
+            JTextField field = new JTextField(EXPIRY);
+            field.setEditable(editable);
+            panel.add(field);
+            JPasswordField password = new JPasswordField(EXPIRY);
+            password.setEditable(editable);
+            panel.add(password);
+            JFormattedTextField formatted = new JFormattedTextField(EXPIRY);
+            formatted.setEditable(editable);
+            panel.add(formatted);
+        }
+        check("text, password and formatted fields are never read, editable or not, whatever they hold",
+                "", SwingUtils.getReadOnlyTexts(panel));
     }
 
     private static void labelsAreLeftOut() {

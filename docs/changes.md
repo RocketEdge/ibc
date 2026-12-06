@@ -34,8 +34,10 @@ Next step.
 - **What did NOT work / root cause:** on 2026-12-06 a BrokerSRE paper gateway (IB Gateway
   10.50.1j) lost its session to IBKR's weekly token expiry and showed "Connection to server
   failed: The security tokens associated with your login credentials have expired ..."; IBC
-  logged only `IBKR GATEWAY` and an empty line, because Gateway 10.50 puts the message in a
-  read-only `JTextPane` (HTML) and `getLabelTexts` reads labels only. The gateway stayed logged
+  logged only `IBKR GATEWAY` and an empty line, because the message is not in a label and
+  `getLabelTexts` reads labels only (a third party's static inspection of 10.50.1e found it in
+  a non-editable `JTextPane` with an HTML editor kit; the component 10.50.1j uses and its
+  editability have not been observed, so editor panes are read editable or not). The gateway stayed logged
   out behind the dialog for 19 minutes until an operator restarted it. Upstream reports the
   same: IbcAlpha/IBC#360, #361. IBC's own remedy was not enabled: `ibcstart.sh` relaunches after
   a cold restart without a bound, and the "Connection to server failed" prefix also carries
